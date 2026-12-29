@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application android:label="Ponte finto (prove)">
+        <provider
+            android:name=".PonteFinto"
+            android:authorities="it.ortix.mappe.ponte"
+            android:exported="true" />
+        <!-- Riceve «Apri in Ortix Mappe» e i cambi di modo: am start -n it.ortix.mappe/it.ortix.ponte.finto.Finta -e modo vuoto -->
+        <activity android:name=".Finta" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" android:mimeType="application/gpx+xml" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="geo" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

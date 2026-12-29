@@ -1,0 +1,18 @@
+[
+  {
+    "nome": "Client CentroOrtix",
+    "file": "app/src/main/kotlin/it/ortix/centro/CentroOrtix.kt",
+    "origine": "app Ortix, client/src/main/kotlin/it/ortix/centro/CentroOrtix.kt",
+    "versione": "commit d9832bae (documento docs/client-centro.md di Ortix)",
+    "licenza": "GPL-3.0",
+    "modifiche": "nessuna: si aggiorna ricopiando il file"
+  },
+  {
+    "nome": "Generatore delle icone Ortix",
+    "file": "strumenti/icona/genera.py",
+    "origine": "loghi Ortix, sorgenti/genera.py",
+    "versione": "copia del 29 dicembre 2026",
+    "licenza": "come il resto di Ortix Moto",
+    "modifiche": "nessuna: il disegno della moto sta in strumenti/icona/moto.py. Non entra nell'APK"
+  }
+]

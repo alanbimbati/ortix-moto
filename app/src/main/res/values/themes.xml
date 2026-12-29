@@ -1,0 +1,8 @@
+<resources>
+    <!-- Solo la finestra prima che parta Compose. Il nome resta quello della 0.1.0. -->
+    <style name="Theme.VelociTrack" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/fondo_scuro</item>
+        <item name="android:statusBarColor">@color/fondo_scuro</item>
+        <item name="android:navigationBarColor">@color/fondo_scuro</item>
+    </style>
+</resources>

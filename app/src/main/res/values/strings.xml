@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Ortix Moto</string>
+    <string name="widget_nome">Ultimo giro</string>
+    <string name="widget_descrizione">Chilometri, durata e piega dell\'ultimo giro, con i totali.</string>
+</resources>

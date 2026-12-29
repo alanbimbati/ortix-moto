@@ -1,0 +1,19 @@
+release_source: ./build/rilascio/OrtixMoto-0.2.0.apk
+repository: https://github.com/alanbimbati/ortix-moto
+name: Ortix Moto
+summary: Inclinometro e giri in moto — piega, accelerazioni e velocità da un sensore Bluetooth o dal solo GPS, salvati in file tuoi.
+description: |
+  **Ortix Moto** trasforma il telefono nel cruscotto dell'inclinometro per moto.
+
+  - **Angolo di piega in tempo reale** da un sensore Bluetooth (Witmotion BWT901CL), con massimi a destra e a sinistra. Senza sensore: solo GPS.
+  - **Giri salvati** come file leggibili in una cartella tua, sincronizzati dall'app Ortix (Syncthing).
+  - **Esportazione GPX e CSV**, traccia apribile in Ortix Mappe anche senza rete.
+  - Nessun account, nessun acquisto, nessun Google Play Services, nessun permesso di rete.
+
+  ---
+
+  **Ortix Moto** is a motorcycle lean-angle dashboard and ride logger: live lean, acceleration and speed from a
+  Bluetooth IMU sensor (Witmotion BWT901CL) or GPS only. Rides are plain files in your own folder. No account,
+  no purchases, no Google Play Services, no network permission. In-app text is in Italian.
+license: GPL-3.0-only
+tags: [motorcycle, sensor, gps, telemetry, offline]

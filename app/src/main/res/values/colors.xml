@@ -1,0 +1,8 @@
+<resources>
+    <!-- Colori comuni Ortix (stile-ortix/colori.json). -->
+    <color name="fondo_scuro">#111113</color>
+    <color name="widget_fondo">#FFFFFF</color>
+    <color name="widget_testo">#18181B</color>
+    <color name="widget_testo_secondario">#43493F</color>
+    <color name="widget_accento">#2E7D23</color>
+</resources>

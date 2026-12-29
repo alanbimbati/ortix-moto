@@ -1,0 +1,6 @@
+<resources>
+    <color name="widget_fondo">#18181B</color>
+    <color name="widget_testo">#ECEFEA</color>
+    <color name="widget_testo_secondario">#C3C9BD</color>
+    <color name="widget_accento">#8FD86E</color>
+</resources>

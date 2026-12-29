@@ -1,0 +1,22 @@
+.gradle/
+.kotlin/
+build/
+local.properties
+.idea/
+*.iml
+.DS_Store
+*.apk
+*.aab
+
+# Mai in git
+*.jks
+*.keystore
+*.pass
+keystore.properties
+signing.properties
+.env*
+
+# Prodotti degli strumenti
+__pycache__/
+strumenti/icona/uscita/
+/prove/tmp/

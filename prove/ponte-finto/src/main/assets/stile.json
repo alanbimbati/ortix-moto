@@ -1,0 +1,98 @@
+{
+ "version": 8,
+ "name": "Stile di prova",
+ "sources": {
+  "openmaptiles": {
+   "type": "vector",
+   "url": "https://esempio.invalid/non-usato"
+  }
+ },
+ "layers": [
+  {
+   "id": "fondo",
+   "type": "background",
+   "paint": {
+    "background-color": "#F2EFE9"
+   }
+  },
+  {
+   "id": "bosco",
+   "type": "fill",
+   "source": "openmaptiles",
+   "source-layer": "landcover",
+   "paint": {
+    "fill-color": "#CFE3C0"
+   }
+  },
+  {
+   "id": "acqua",
+   "type": "fill",
+   "source": "openmaptiles",
+   "source-layer": "water",
+   "paint": {
+    "fill-color": "#A6CDEE"
+   }
+  },
+  {
+   "id": "strade-bordo",
+   "type": "line",
+   "source": "openmaptiles",
+   "source-layer": "transportation",
+   "layout": {
+    "line-cap": "round",
+    "line-join": "round"
+   },
+   "paint": {
+    "line-color": "#B9B2A6",
+    "line-width": [
+     "match",
+     [
+      "get",
+      "class"
+     ],
+     "trunk",
+     9,
+     "primary",
+     7,
+     3.5
+    ]
+   }
+  },
+  {
+   "id": "strade",
+   "type": "line",
+   "source": "openmaptiles",
+   "source-layer": "transportation",
+   "layout": {
+    "line-cap": "round",
+    "line-join": "round"
+   },
+   "paint": {
+    "line-color": [
+     "match",
+     [
+      "get",
+      "class"
+     ],
+     "trunk",
+     "#F7D58B",
+     "primary",
+     "#FBE9B7",
+     "#FFFFFF"
+    ],
+    "line-width": [
+     "match",
+     [
+      "get",
+      "class"
+     ],
+     "trunk",
+     6.5,
+     "primary",
+     5,
+     2
+    ]
+   }
+  }
+ ]
+}

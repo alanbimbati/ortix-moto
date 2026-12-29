@@ -1,0 +1,240 @@
+package com.velocitrack.app.mappe
+
+import android.content.Context
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.ParcelFileDescriptor
+import com.velocitrack.app.BuildConfig
+import java.io.Closeable
+import java.io.FileInputStream
+import java.io.FileNotFoundException
+import java.nio.ByteBuffer
+import java.security.MessageDigest
+import okhttp3.Interceptor
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** Una regione scaricata in Ortix Mappe, come la descrive il ponte. */
+data class Regione(
+    val id: String, val nome: String,
+    val sud: Double, val ovest: Double, val nord: Double, val est: Double,
+    val zoomMin: Int, val zoomMax: Int, val mondo: Boolean,
+) {
+    val area get() = (nord - sud) * (est - ovest)
+    fun tocca(s: Double, o: Double, n: Double, e: Double) = sud <= n && nord >= s && ovest <= e && est >= o
+}
+
+/** Che cosa si può mostrare. Il contratto è in docs/ponte-mappe.md. */
+sealed interface StatoMappa {
+    /** Perché la mappa non c'è: [avviso] va mostrato sotto la sagoma del giro. */
+    data class Assente(val avviso: String, val ortixMappeInstallata: Boolean) : StatoMappa
+    class Pronta(val mappa: MappaPronta) : StatoMappa
+}
+
+/** Stile già pronto per MapLibre e file aperti: va chiusa quando la mappa esce dallo schermo. */
+class MappaPronta internal constructor(
+    val stile: JSONObject, val attribuzione: String, val avviso: String?, val zoomMax: Int,
+    private val chiave: String, private val aperti: List<Closeable>,
+) : Closeable {
+    override fun close() {
+        TessereLocali.togli(chiave)
+        aperti.forEach { runCatching { it.close() } }
+    }
+}
+
+object PonteMappe {
+    const val AUTHORITY = "it.ortix.mappe.ponte"
+    const val VERSIONE = 1
+    /** Certificato con cui è firmata Ortix Mappe. */
+    const val FIRMA = "90d6f3adcc7f0a87640e8d44ae9df6261d25c6d75fe6d2a2252ebad0ebe575bd"
+    private const val SORGENTE = "openmaptiles"
+    private val base: Uri = Uri.parse("content://$AUTHORITY")
+
+    /** Da chiamare fuori dal filo principale. Il rettangolo è quello del giro. */
+    fun prepara(context: Context, sud: Double, ovest: Double, nord: Double, est: Double, scuro: Boolean): StatoMappa {
+        if (!OrtixMappe.installata(context)) return StatoMappa.Assente("Installa Ortix Mappe per vedere la mappa sotto il giro.", false)
+        fun assente(avviso: String) = StatoMappa.Assente(avviso, true)
+        val fornitore = context.packageManager.resolveContentProvider(AUTHORITY, 0)
+            ?: return assente("Aggiorna Ortix Mappe per vedere la mappa qui (serve la 0.1.3).")
+        if (fornitore.packageName != OrtixMappe.PACCHETTO || !firmaAttesa(context)) {
+            return assente("L'app che offre le mappe non è la Ortix Mappe attesa: la mappa non viene usata.")
+        }
+        val aperti = ArrayList<Closeable>()
+        try {
+            val stato = righe(context, "stato").firstOrNull() ?: return assente("Aggiorna Ortix Mappe per vedere la mappa qui.")
+            if ((stato["versione"]?.toIntOrNull() ?: 0) > VERSIONE) return assente("Aggiorna Ortix Moto per vedere la mappa di questa Ortix Mappe.")
+            val regioni = righe(context, "regioni").mapNotNull(::regione).filter { it.tocca(sud, ovest, nord, est) }
+                .sortedWith(compareBy<Regione> { it.mondo }.thenBy { it.area })
+            if (regioni.isEmpty()) return assente("Scarica la mappa di questa zona in Ortix Mappe per vederla qui sotto il giro.")
+
+            val archivi = regioni.mapNotNull { r ->
+                val descrittore = context.contentResolver.openFileDescriptor(base.buildUpon().appendPath("regioni").appendPath(r.id).build(), "r")
+                    ?: return@mapNotNull null
+                aperti += descrittore
+                val canale = FileInputStream(descrittore.fileDescriptor).channel
+                r to Pmtiles { da, quanti ->
+                    val b = ByteBuffer.allocate(quanti)
+                    var posto = da
+                    while (b.hasRemaining()) { val letti = canale.read(b, posto); if (letti <= 0) break; posto += letti }
+                    if (b.hasRemaining()) b.array().copyOf(b.position()) else b.array()
+                }
+            }
+            if (archivi.isEmpty()) return assente("La mappa non si legge.")
+            val testo = (if (scuro) leggi(context, "stile/scuro") else null) ?: leggi(context, "stile")
+                ?: run { aperti.forEach { it.close() }; return assente("La mappa non si legge.") }
+
+            val chiave = java.util.UUID.randomUUID().toString().replace("-", "")
+            val zoomMax = archivi.maxOf { it.first.zoomMax }
+            val stile = adatta(
+                JSONObject(String(testo)), chiave, archivi.minOf { it.first.zoomMin }, zoomMax,
+                caratteri = stato["caratteri"] == "1", simboli = stato["simboli"] == "1",
+            )
+            TessereLocali.metti(context, chiave, archivi.map { it.second })
+            val soloMondo = archivi.all { it.first.mondo }
+            return StatoMappa.Pronta(
+                MappaPronta(
+                    stile, stato["attribuzione"].orEmpty().ifBlank { "© OpenStreetMap" },
+                    if (soloMondo) "Qui c'è solo la mappa del mondo a bassa definizione: scarica questa zona in Ortix Mappe." else null,
+                    zoomMax, chiave, aperti,
+                )
+            )
+        } catch (e: SecurityException) {
+            aperti.forEach { runCatching { it.close() } }
+            return assente("Aggiorna Ortix Mappe: questa versione non dà le mappe a Ortix Moto.")
+        } catch (e: Exception) {
+            aperti.forEach { runCatching { it.close() } }
+            return assente("La mappa non si legge.")
+        }
+    }
+
+    /** Lo stile del ponte con le nostre tre sostituzioni: sorgente, caratteri e simboli. */
+    internal fun adatta(stile: JSONObject, chiave: String, zoomMin: Int, zoomMax: Int, caratteri: Boolean, simboli: Boolean): JSONObject {
+        val sorgenti = stile.optJSONObject("sources") ?: JSONObject().also { stile.put("sources", it) }
+        sorgenti.put(
+            SORGENTE,
+            JSONObject().put("type", "vector").put("minzoom", zoomMin).put("maxzoom", zoomMax)
+                .put("tiles", JSONArray().put("${TessereLocali.BASE}/$chiave/tessere/{z}/{x}/{y}.pbf")),
+        )
+        // Solo la nostra sorgente: tutto il resto vorrebbe la rete.
+        for (nome in sorgenti.keys().asSequence().toList()) if (nome != SORGENTE) sorgenti.remove(nome)
+        val livelli = stile.optJSONArray("layers") ?: JSONArray()
+        val tenuti = JSONArray()
+        for (i in 0 until livelli.length()) {
+            val livello = livelli.getJSONObject(i)
+            val sorgente = livello.optString("source")
+            if (sorgente.isNotEmpty() && sorgente != SORGENTE) continue
+            val disposizione = livello.optJSONObject("layout")
+            if (!caratteri) disposizione?.remove("text-field")
+            if (!simboli) disposizione?.let { it.remove("icon-image"); it.remove("fill-pattern") }
+            if (!simboli) livello.optJSONObject("paint")?.let { it.remove("fill-pattern"); it.remove("line-pattern"); it.remove("background-pattern") }
+            tenuti.put(livello)
+        }
+        stile.put("layers", tenuti)
+        if (caratteri) stile.put("glyphs", "${TessereLocali.BASE}/caratteri/{fontstack}/{range}.pbf") else stile.remove("glyphs")
+        if (simboli) stile.put("sprite", "${TessereLocali.BASE}/simboli/ofm") else stile.remove("sprite")
+        return stile
+    }
+
+    private fun regione(r: Map<String, String>): Regione? {
+        val id = r["id"]?.takeIf { Regex("[a-z0-9_-]+").matches(it) } ?: return null
+        return Regione(
+            id, r["nome"] ?: id,
+            r["sud"]?.toDoubleOrNull() ?: return null, r["ovest"]?.toDoubleOrNull() ?: return null,
+            r["nord"]?.toDoubleOrNull() ?: return null, r["est"]?.toDoubleOrNull() ?: return null,
+            r["zoom_min"]?.toIntOrNull() ?: 0, r["zoom_max"]?.toIntOrNull() ?: 14, r["mondo"] == "1",
+        )
+    }
+
+    private fun righe(context: Context, tabella: String): List<Map<String, String>> {
+        val righe = ArrayList<Map<String, String>>()
+        context.contentResolver.query(base.buildUpon().appendPath(tabella).build(), null, null, null, null)?.use { c ->
+            while (c.moveToNext()) {
+                righe += (0 until c.columnCount).associate { c.getColumnName(it) to (c.getString(it) ?: "") }
+            }
+        }
+        return righe
+    }
+
+    internal fun leggi(context: Context, percorso: String): ByteArray? = try {
+        val uri = base.buildUpon().apply { percorso.split('/').forEach { appendPath(it) } }.build()
+        context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+    } catch (e: FileNotFoundException) {
+        null
+    }
+
+    /** La compilazione di prova accetta anche il ponte finto, che non può avere la firma vera. */
+    private fun firmaAttesa(context: Context): Boolean {
+        if (BuildConfig.DEBUG) return true
+        return try {
+            val pm = context.packageManager
+            @Suppress("DEPRECATION")
+            val firme = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                val info = pm.getPackageInfo(OrtixMappe.PACCHETTO, PackageManager.GET_SIGNING_CERTIFICATES).signingInfo ?: return false
+                if (info.hasMultipleSigners()) return false
+                info.signingCertificateHistory?.takeLast(1)
+            } else {
+                pm.getPackageInfo(OrtixMappe.PACCHETTO, PackageManager.GET_SIGNATURES).signatures?.takeIf { it.size == 1 }?.toList()
+            }
+            val firma = firme?.singleOrNull() ?: return false
+            MessageDigest.getInstance("SHA-256").digest(firma.toByteArray()).joinToString("") { "%02x".format(it) } == FIRMA
+        } catch (e: Exception) {
+            false
+        }
+    }
+}
+
+/**
+ * Risponde a MapLibre dall'interno del suo cliente HTTP, senza mai aprire una connessione:
+ * le tessere dagli archivi aperti, caratteri e simboli dal ponte. Tutto il resto riceve «non c'è».
+ * L'app non ha il permesso di rete, e non le serve.
+ */
+object TessereLocali : Interceptor {
+    const val BASE = "https://ponte.invalid"
+    private val TESSERA = Regex("^/([0-9a-f]+)/tessere/(\\d+)/(\\d+)/(\\d+)\\.pbf$")
+    private val CARATTERI = Regex("^/caratteri/([^/]+)/(\\d+-\\d+)\\.pbf$")
+    private val SIMBOLI = Regex("^/simboli/(ofm(?:@2x)?\\.(?:json|png))$")
+    private val archivi = java.util.concurrent.ConcurrentHashMap<String, List<Pmtiles>>()
+    @Volatile private var contesto: Context? = null
+
+    fun metti(context: Context, chiave: String, lista: List<Pmtiles>) { contesto = context.applicationContext; archivi[chiave] = lista }
+    fun togli(chiave: String) { archivi.remove(chiave) }
+
+    override fun intercept(chain: Interceptor.Chain): Response {
+        val richiesta = chain.request()
+        fun risposta(codice: Int, corpo: ByteArray, tipo: String) = Response.Builder()
+            .request(richiesta).protocol(Protocol.HTTP_1_1).code(codice).message(if (codice == 200) "OK" else "No")
+            .header("Cache-Control", "no-store")
+            .body(corpo.toResponseBody(tipo.toMediaType())).build()
+        val vuota = risposta(204, ByteArray(0), "application/octet-stream")
+        if (richiesta.url.host != "ponte.invalid") return risposta(404, ByteArray(0), "application/octet-stream")
+        // encodedPath tiene %20 e simili: il nome dei caratteri va decodificato a parte.
+        val percorso = richiesta.url.encodedPath
+        return try {
+            TESSERA.matchEntire(percorso)?.let { m ->
+                val (chiave, z, x, y) = m.destructured
+                val dati = archivi[chiave]?.firstNotNullOfOrNull { it.tessera(z.toInt(), x.toInt(), y.toInt()) }
+                return if (dati == null) vuota else risposta(200, dati, "application/x-protobuf")
+            }
+            val context = contesto ?: return vuota
+            CARATTERI.matchEntire(percorso)?.let { m ->
+                val pila = Uri.decode(m.groupValues[1]).substringBefore(',')
+                // Un intervallo che manca è un file di caratteri vuoto, non un errore: le scritte non devono fermarsi.
+                val dati = if (pila.contains('/') || pila.contains("..")) null else PonteMappe.leggi(context, "caratteri/$pila/${m.groupValues[2]}.pbf")
+                return risposta(200, dati ?: ByteArray(0), "application/x-protobuf")
+            }
+            SIMBOLI.matchEntire(Uri.decode(percorso))?.let { m ->
+                val nome = m.groupValues[1]
+                val dati = PonteMappe.leggi(context, "simboli/$nome") ?: return risposta(404, ByteArray(0), "application/octet-stream")
+                return risposta(200, dati, if (nome.endsWith(".png")) "image/png" else "application/json")
+            }
+            risposta(404, ByteArray(0), "application/octet-stream")
+        } catch (e: Exception) {
+            risposta(404, ByteArray(0), "application/octet-stream")
+        }
+    }
+}
