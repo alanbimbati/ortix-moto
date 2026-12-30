@@ -137,6 +137,7 @@ private fun RouteTab(session: SessionEntity, samples: List<TelemetrySampleEntity
     val scope = rememberCoroutineScope()
     var perVelocita by remember { mutableStateOf(false) }
     var ortixMappe by remember { mutableStateOf(true) }
+    var tastoSopra by remember { mutableStateOf(false) }
     val punti = remember(samples) {
         samples.mapNotNull { s -> val lat = s.latitude; val lon = s.longitude; if (lat != null && lon != null) PuntoGiro(lon, lat, s.speedKmh) else null }
     }
@@ -150,6 +151,18 @@ private fun RouteTab(session: SessionEntity, samples: List<TelemetrySampleEntity
         }
     }
 
+    /** Ortix Mappe riceve il GPX e inquadra il giro: da lì si scarica la mappa della zona. */
+    fun apriInMappe() {
+        scope.launch {
+            val gpx = SessionExporter.file(context, session, samples, ExportFormat.GPX)
+            if (gpx == null || !OrtixMappe.apriTraccia(context, gpx)) {
+                if (!OrtixMappe.apri(context)) {
+                    Toast.makeText(context, "Ortix Mappe non è installata: puoi esportare il GPX verso un'altra app.", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(selected = !perVelocita, onClick = { perVelocita = false }, label = { Text("Traccia") })
@@ -157,7 +170,8 @@ private fun RouteTab(session: SessionEntity, samples: List<TelemetrySampleEntity
         }
         MappaGiro(
             punti, perVelocita, Modifier.fillMaxWidth().height(320.dp), vuota = "Nessuna traccia GPS per questa sessione",
-            suStato = { ortixMappe = it !is StatoMappa.Assente || it.ortixMappeInstallata },
+            suStato = { ortixMappe = it !is StatoMappa.Assente || it.ortixMappeInstallata; tastoSopra = it is StatoMappa.Assente && it.apribile },
+            apriMappe = if (haTraccia) ::apriInMappe else null,
         )
         if (perVelocita && haTraccia) {
             Text("Velocità (km/h), dal blu al rosso: " + ETICHETTE_FASCE.joinToString("  "), style = MaterialTheme.typography.labelSmall)
@@ -166,17 +180,8 @@ private fun RouteTab(session: SessionEntity, samples: List<TelemetrySampleEntity
             "Cerchio pieno: partenza. Cerchio vuoto: arrivo.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Button(
-            onClick = {
-                scope.launch {
-                    val gpx = SessionExporter.file(context, session, samples, ExportFormat.GPX)
-                    if (gpx == null || !OrtixMappe.apriTraccia(context, gpx)) {
-                        Toast.makeText(context, "Ortix Mappe non è installata: puoi esportare il GPX verso un'altra app.", Toast.LENGTH_LONG).show()
-                    }
-                }
-            },
-            enabled = haTraccia && ortixMappe, modifier = Modifier.fillMaxWidth(),
-        ) { Text("Apri in Ortix Mappe") }
+        // Quando la mappa manca, il tasto che apre Ortix Mappe sta già sotto la spiegazione: non se ne mostrano due.
+        if (!tastoSopra) Button(onClick = ::apriInMappe, enabled = haTraccia && ortixMappe, modifier = Modifier.fillMaxWidth()) { Text("Apri in Ortix Mappe") }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { condividi(ExportFormat.GPX) }, enabled = haTraccia, modifier = Modifier.weight(1f)) { Text("Esporta GPX") }
             OutlinedButton(onClick = { condividi(ExportFormat.CSV) }, enabled = samples.isNotEmpty(), modifier = Modifier.weight(1f)) { Text("Esporta CSV") }

@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -48,6 +49,30 @@ internal fun proietta(punti: List<PuntoGiro>, larghezza: Float, altezza: Float, 
     return List(punti.size) { i -> Offset(dx + ((xs[i] - minX) * scala).toFloat(), dy + ((maxY - ys[i]) * scala).toFloat()) }
 }
 
+/** Quanti pixel vale un metro di terreno nella proiezione di [proietta], con lo stesso riquadro. */
+internal fun pixelPerMetro(punti: List<PuntoGiro>, larghezza: Float, altezza: Float, margine: Float): Double {
+    if (punti.size < 2) return 0.0
+    val k = cos(Math.toRadians(punti.sumOf { it.lat } / punti.size)).coerceAtLeast(0.01)
+    val ampiezzaX = max((punti.maxOf { it.lon } - punti.minOf { it.lon }) * k, 1e-9)
+    val ampiezzaY = max(punti.maxOf { it.lat } - punti.minOf { it.lat }, 1e-9)
+    val perGrado = minOf((larghezza - 2 * margine).coerceAtLeast(1f) / ampiezzaX, (altezza - 2 * margine).coerceAtLeast(1f) / ampiezzaY)
+    return perGrado / 111_320.0
+}
+
+/** Il tratto della scala: la misura tonda (1, 2 o 5 per una potenza di dieci) più lunga che sta in [massimoPx]. Metri e scritta. */
+internal fun trattoScala(pixelPerMetro: Double, massimoPx: Float): Pair<Int, String>? {
+    if (pixelPerMetro <= 0.0 || massimoPx <= 0f) return null
+    val massimoMetri = massimoPx / pixelPerMetro
+    var scelto = 0
+    var potenza = 1
+    while (potenza <= 10_000_000) {
+        for (cifra in intArrayOf(1, 2, 5)) if (cifra.toLong() * potenza <= massimoMetri) scelto = cifra * potenza
+        potenza *= 10
+    }
+    if (scelto == 0) return null
+    return scelto to if (scelto >= 1000) "${scelto / 1000} km" else "$scelto m"
+}
+
 /**
  * La sagoma del giro, disegnata dall'app senza mappa sotto: funziona sempre, anche senza rete.
  * Partenza con un cerchio pieno, arrivo con un cerchio vuoto: non si distinguono dal solo colore.
@@ -72,6 +97,20 @@ fun TracciaGiro(punti: List<PuntoGiro>, modifier: Modifier = Modifier, perVeloci
             drawCircle(Color.White, 7.dp.toPx(), p.last())
             drawCircle(Color(0xFF111113), 5.dp.toPx(), p.last())
             drawCircle(Color.White, 2.dp.toPx(), p.last())
+        }
+        // La scala: senza mappa sotto è l'unico modo di capire quanto è grande il giro.
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+            val densita = androidx.compose.ui.platform.LocalDensity.current
+            val tratto = with(densita) {
+                trattoScala(pixelPerMetro(disegno, maxWidth.toPx(), maxHeight.toPx(), 18.dp.toPx()), maxWidth.toPx() / 3f)
+                    ?.let { (metri, scritta) -> Triple(metri, scritta, (metri * pixelPerMetro(disegno, maxWidth.toPx(), maxHeight.toPx(), 18.dp.toPx())).toFloat().toDp()) }
+            }
+            if (tratto != null) {
+                androidx.compose.foundation.layout.Column(Modifier.align(Alignment.BottomStart).padding(8.dp)) {
+                    Text(tratto.second, style = MaterialTheme.typography.labelSmall, color = DataVizColors.ChartMutedInk)
+                    Box(Modifier.padding(top = 2.dp).size(width = tratto.third, height = 3.dp).background(DataVizColors.ChartMutedInk))
+                }
+            }
         }
         Text("N ↑", style = MaterialTheme.typography.labelSmall, color = DataVizColors.ChartMutedInk, modifier = Modifier.align(Alignment.TopEnd).padding(8.dp))
     }

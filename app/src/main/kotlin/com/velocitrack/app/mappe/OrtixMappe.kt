@@ -20,6 +20,18 @@ object OrtixMappe {
         false
     }
 
+    fun versione(context: Context): String? = try {
+        context.packageManager.getPackageInfo(PACCHETTO, 0).versionName
+    } catch (e: Exception) {
+        null
+    }
+
+    /** Apre Ortix Mappe e basta: serve anche a svegliarla quando il telefono la tiene ferma. */
+    fun apri(context: Context): Boolean {
+        val intent = context.packageManager.getLaunchIntentForPackage(PACCHETTO) ?: return false
+        return avvia(context, intent)
+    }
+
     /** [gpx] è un Uri del nostro FileProvider. Falso se Ortix Mappe non lo apre. */
     fun apriTraccia(context: Context, gpx: Uri): Boolean = avvia(
         context,

@@ -9,14 +9,15 @@ registra il giro e lo salva come file leggibile in una cartella tua.
 - I giri stanno in `Ortix/Moto/sessioni/`, un file JSON per giro: li sincronizza l'app
   **Ortix** (che ha Syncthing dentro). Formato in [docs/formato-dati.md](docs/formato-dati.md).
 - Il giro si vede sulla mappa di **Ortix Mappe** dentro l'app, anche senza rete: le mappe già scaricate lì non si
-  scaricano una seconda volta ([docs/ponte-mappe.md](docs/ponte-mappe.md), serve Ortix Mappe 0.1.3). Esportazione GPX e CSV.
+  scaricano una seconda volta ([docs/ponte-mappe.md](docs/ponte-mappe.md), serve Ortix Mappe 0.1.3). Vale per le **regioni intere**
+  scaricate in Ortix Mappe; senza, il tracciato si vede lo stesso su sfondo neutro con la scala. Esportazione GPX e CSV.
 - Widget «Ultimo giro».
 
 Testi dell'app in italiano. Provata su emulatore, non ancora su una moto vera con questa versione.
 
 ## Compilare
 
-Servono JDK 17 e Android SDK 37.2 (compila), 36 (destinazione), 26 (minimo).
+Servono JDK 17 e Android SDK 37.2 (compila), 36 (destinazione), 25 (minimo: Android 7.1).
 
 ```sh
 ./gradlew :app:testDebugUnitTest :app:assembleRelease
@@ -49,7 +50,7 @@ location/   GPS di Android (LocationManager), niente servizi Google
 data/       Room: sessions + telemetry_samples (archivio di lavoro sul telefono)
 cartella/   formato dei file, unione con la cartella, tramite Ortix o cartella scelta a mano
 mappe/      mappa del giro: MapLibre con le tessere lette da Ortix Mappe (PonteMappe, Pmtiles,
-            TessereLocali), sagoma di riserva, apertura in Ortix Mappe
+            TessereLocali), tracciato di riserva con scala, diagnosi, apertura in Ortix Mappe
 history/    elenco, dettaglio con grafici, analisi delle curve, GPX/CSV
 widget/     «Ultimo giro»
 it/ortix/centro/  client di Ortix, copiato com'è (docs/componenti.json)

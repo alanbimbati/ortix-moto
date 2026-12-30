@@ -107,19 +107,30 @@ velocità) e il tasto **«Apri in Ortix Mappe»** ci sono sempre, la mappa si ag
 
 | Caso | Come Moto lo riconosce | Che cosa mostra |
 |---|---|---|
-| Ortix Mappe non installata | pacchetto assente | sagoma; «Installa Ortix Mappe per vedere la mappa» (il tasto «Apri in Ortix Mappe» è spento) |
-| Ortix Mappe vecchia (fino alla 0.1.2) | authority assente | sagoma, tasto; «Aggiorna Ortix Mappe (serve la 0.1.3)» |
-| Firma o pacchetto non attesi | controllo dell'impronta | sagoma; nessun uso del ponte |
-| Moto non in elenco | `SecurityException` | sagoma, tasto; «Aggiorna Ortix Mappe» |
-| Contratto più nuovo (`versione` > 1) | colonna `versione` | sagoma, tasto; «Aggiorna Ortix Moto» |
-| Nessuna regione, o nessuna che tocca il giro | `/regioni` | sagoma, tasto; «Scarica la mappa di questa zona in Ortix Mappe» |
-| Solo `mondo` sul giro | `/regioni` | mappa a bassa definizione, con lo stesso avviso |
-| Caratteri non scaricati | `caratteri` = 0 | mappa senza scritte |
-| Archivio rovinato o errore di lettura | eccezione | sagoma, tasto; «La mappa non si legge» |
+| Ortix Mappe non installata | pacchetto assente | tracciato; «serve l'app Ortix Mappe, con la regione scaricata» |
+| Ortix Mappe vecchia (fino alla 0.1.2) | authority assente | tracciato; «aggiornala alla 0.1.3 o successiva» |
+| Firma o pacchetto non attesi | controllo dell'impronta | tracciato; nessun uso del ponte |
+| Moto non in elenco | `SecurityException` | tracciato; «aggiorna tutte e due le app» |
+| Contratto più nuovo (`versione` > 1) | colonna `versione` | tracciato; «Aggiorna Ortix Moto» |
+| Ortix Mappe non risponde (dalla 0.2.1) | `query` restituisce null anche al secondo tentativo | tracciato, tasto; «il telefono la tiene ferma: aprila una volta» |
+| Nessuna regione scaricata, o solo `mondo` (dalla 0.2.1) | `/regioni` | tracciato, tasto; come scaricare la regione intera |
+| Regioni che non toccano il giro | `/regioni` | tracciato, tasto; i nomi delle regioni che ci sono e come scaricare quella del giro |
+| La mappa non finisce di caricarsi (dalla 0.2.1) | `onDidFailLoadingMap` | tracciato, tasto; «la mappa non si è caricata» |
+| Archivio rovinato o errore di lettura | eccezione | tracciato, tasto; «la mappa non si legge» |
 
 ## Cambi futuri
 
 Aggiunte (colonne, file, regioni di altro tipo) non cambiano `versione`: chi legge ignora ciò che non conosce.
+Dalla 0.2.1 il «tracciato» è il giro su sfondo neutro con la scala e il nord, il tasto è «Apri Ortix Mappe sul giro»
+(manda il GPX, così Mappe inquadra la zona da scaricare) e sotto c'è sempre la riga di diagnosi
+(«Mappe: trovata, versione …, ponte …, mappe disponibili: N (nomi), per questo giro: N, motivo: …»).
+La regione `mondo` da sola non conta come mappa del giro: a quello zoom è un riquadro vuoto. Tornando su Moto
+da un'altra app la richiesta al ponte viene rifatta.
+
+**Che cosa vede il ponte.** Solo le regioni intere (`basemap/*.pmtiles`). Le «aree salvate» di Ortix Mappe e ciò che
+si è guardato con la rete stanno nell'archivio interno di MapLibre (`mbgl-offline.db`) e il ponte non le espone;
+i «Numeri civici» sono un altro archivio. Provato il 30/12/2026 con Ortix Mappe 0.1.3 pubblicata.
+
 Un cambio che rompe chi legge alza `versione`; Moto che non la conosce torna alla sagoma.
 
 ## Prove
@@ -127,7 +138,7 @@ Un cambio che rompe chi legge alza `versione`; Moto che non la conosce torna all
 - Ortix Moto si prova con un **ponte finto**: un'app di prova con pacchetto `it.ortix.mappe` e la stessa authority,
   che serve un archivio PMTiles inventato nella zona finta. Poiché la firma non è quella vera, il ponte finto
   è accettato solo dalla compilazione di prova (`debug`) di Moto; l'APK di rilascio deve rifiutarlo (prova negativa).
-- La prova con Ortix Mappe 0.1.3 vera e una regione scaricata va fatta quando il ponte esiste.
+- Provato con Ortix Mappe 0.1.3 pubblicata e un archivio vero piccolo messo a mano nella sua cartella (emulatore): non con una regione italiana scaricata dall'app, che pesa centinaia di megabyte.
 
 ## Note per chi scrive il ponte in Ortix Mappe
 

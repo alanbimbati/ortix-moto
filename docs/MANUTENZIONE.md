@@ -8,7 +8,10 @@ Progetto originale, non un fork: non c'è un `upstream` da cui riportare novità
 ./gradlew :app:testDebugUnitTest :app:assembleRelease && strumenti/controlla-pubblico.sh
 ```
 
-Servono JDK 17, SDK Android 37.2 (compila), 36 (destinazione), 26 (minimo).
+Servono JDK 17, SDK Android 37.2 (compila), 36 (destinazione), 25 (minimo, Android 7.1, dalla 0.2.1).
+Android 7 non ha le icone adattive: dopo aver rigenerato l'icona (`strumenti/icona/moto.py`) va lanciato anche
+`strumenti/icona/vecchi-android.py`, che rifà i PNG in `res/mipmap-*dpi/`. Niente `java.time` nel codice: su
+Android 7 non c'è (il lint `NewApi` con minSdk 25 lo segnala).
 
 **Firma**: `strumenti/compila-release.sh` allinea e firma l'APK. Legge `ORTIX_MOTO_CHIAVE` (file .jks),
 `ORTIX_MOTO_PASSWORD_FILE` (file con la password) e `ORTIX_MOTO_ALIAS`. Chiave e password stanno fuori dal repo.
@@ -43,3 +46,9 @@ giri dentro, lancia `strumenti/controlla-pubblico.sh <apk>`. Prove e schermate s
 - **GPS** (`location/LocationRepository.kt`): solo `LocationManager.GPS_PROVIDER`. Al chiuso il primo
   punto può tardare; non c'è la posizione da rete.
 - **Sensore** (`sensor/`): protocollo Witmotion a 11 byte ricavato dal manuale; provato solo con BWT901CL.
+
+## Quando «la mappa non si vede»
+
+Chiedere la riga «Diagnosi» sotto il riquadro del giro (si seleziona e si copia). I casi e le frasi sono in
+`docs/ponte-mappe.md`; la storia della 0.2.1 in `docs/0.2.1-intento.md`. Il ponte vede solo le regioni intere di
+Ortix Mappe (`basemap/*.pmtiles`), non le aree salvate né i civici.

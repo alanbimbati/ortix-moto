@@ -31,9 +31,27 @@ data class Regione(
 
 /** Che cosa si può mostrare. Il contratto è in docs/ponte-mappe.md. */
 sealed interface StatoMappa {
-    /** Perché la mappa non c'è: [avviso] va mostrato sotto la sagoma del giro. */
-    data class Assente(val avviso: String, val ortixMappeInstallata: Boolean) : StatoMappa
-    class Pronta(val mappa: MappaPronta) : StatoMappa
+    /** La riga che l'utente può leggerci quando la mappa non si vede. */
+    val diagnosi: String
+
+    /** Perché la mappa non c'è: [avviso] va mostrato sotto il tracciato. [apribile]: ha senso il tasto che apre Ortix Mappe. */
+    data class Assente(val avviso: String, val ortixMappeInstallata: Boolean, override val diagnosi: String = "", val apribile: Boolean = ortixMappeInstallata) : StatoMappa
+    class Pronta(val mappa: MappaPronta, override val diagnosi: String = "") : StatoMappa
+}
+
+/** Ciò che si è capito di Ortix Mappe, per la riga di diagnosi. Pura: si prova senza telefono. */
+data class Diagnosi(
+    val trovata: Boolean, val versione: String? = null, val ponte: Int? = null,
+    val disponibili: List<String>? = null, val perIlGiro: Int? = null, val motivo: String = "",
+) {
+    fun riga(): String = buildList {
+        add("Mappe: " + if (trovata) "trovata" else "non trovata")
+        if (trovata) add("versione " + (versione ?: "sconosciuta"))
+        if (trovata) add("ponte " + (ponte?.toString() ?: "assente"))
+        disponibili?.let { add("mappe disponibili: ${it.size}" + if (it.isEmpty()) "" else " (${it.take(6).joinToString(", ")}${if (it.size > 6) ", …" else ""})") }
+        perIlGiro?.let { add("per questo giro: $it") }
+        add("motivo: $motivo")
+    }.joinToString(", ")
 }
 
 /** Stile già pronto per MapLibre e file aperti: va chiusa quando la mappa esce dallo schermo. */
@@ -55,38 +73,70 @@ object PonteMappe {
     private const val SORGENTE = "openmaptiles"
     private val base: Uri = Uri.parse("content://$AUTHORITY")
 
+    internal const val COME_SCARICARE = "In Ortix Mappe: Impostazioni, Mappe offline, «Scarica l'area che stai visualizzando», " +
+        "lasciando la spunta su «Scarica anche» la regione. È grande, anche più di 1 GB. Un'area salvata da sola e i numeri civici non bastano."
+
     /** Da chiamare fuori dal filo principale. Il rettangolo è quello del giro. */
     fun prepara(context: Context, sud: Double, ovest: Double, nord: Double, est: Double, scuro: Boolean): StatoMappa {
-        if (!OrtixMappe.installata(context)) return StatoMappa.Assente("Installa Ortix Mappe per vedere la mappa sotto il giro.", false)
-        fun assente(avviso: String) = StatoMappa.Assente(avviso, true)
+        if (!OrtixMappe.installata(context)) {
+            return StatoMappa.Assente(
+                "Per vedere la mappa sotto il giro serve l'app Ortix Mappe, con la regione scaricata.", false,
+                Diagnosi(false, motivo = "Ortix Mappe non è installata").riga(),
+            )
+        }
+        var d = Diagnosi(true, versione = OrtixMappe.versione(context))
+        fun assente(avviso: String, motivo: String, apribile: Boolean = true) = StatoMappa.Assente(avviso, true, d.copy(motivo = motivo).riga(), apribile)
         val fornitore = context.packageManager.resolveContentProvider(AUTHORITY, 0)
-            ?: return assente("Aggiorna Ortix Mappe per vedere la mappa qui (serve la 0.1.3).")
+            ?: return assente("Questa Ortix Mappe è vecchia e non passa le mappe a Ortix Moto: aggiornala alla 0.1.3 o successiva.", "questa versione non ha il ponte", apribile = false)
         if (fornitore.packageName != OrtixMappe.PACCHETTO || !firmaAttesa(context)) {
-            return assente("L'app che offre le mappe non è la Ortix Mappe attesa: la mappa non viene usata.")
+            return assente("L'app che offre le mappe non è la Ortix Mappe attesa: la mappa non viene usata.", "firma di Ortix Mappe diversa da quella attesa", apribile = false)
         }
         val aperti = ArrayList<Closeable>()
         try {
-            val stato = righe(context, "stato").firstOrNull() ?: return assente("Aggiorna Ortix Mappe per vedere la mappa qui.")
-            if ((stato["versione"]?.toIntOrNull() ?: 0) > VERSIONE) return assente("Aggiorna Ortix Moto per vedere la mappa di questa Ortix Mappe.")
-            val regioni = righe(context, "regioni").mapNotNull(::regione).filter { it.tocca(sud, ovest, nord, est) }
-                .sortedWith(compareBy<Regione> { it.mondo }.thenBy { it.area })
-            if (regioni.isEmpty()) return assente("Scarica la mappa di questa zona in Ortix Mappe per vederla qui sotto il giro.")
+            // Un telefono che tiene ferme le app può non avviare subito quella delle mappe: si riprova una volta.
+            val stato = (righe(context, "stato") ?: run { Thread.sleep(700); righe(context, "stato") })?.firstOrNull()
+                ?: return assente(
+                    "Ortix Mappe non ha risposto: il telefono la tiene ferma. Aprila una volta con il tasto qui sotto, poi torna qui.",
+                    "Ortix Mappe non risponde (fornitore non avviato)",
+                )
+            val versione = stato["versione"]?.toIntOrNull() ?: 0
+            d = d.copy(ponte = versione, versione = stato["app"]?.ifBlank { null } ?: d.versione)
+            if (versione > VERSIONE) return assente("Aggiorna Ortix Moto: questa Ortix Mappe usa un ponte più nuovo.", "ponte più nuovo di quello che Moto conosce", apribile = false)
+            val tutte = righe(context, "regioni").orEmpty().mapNotNull(::regione)
+            val regioni = tutte.filter { it.tocca(sud, ovest, nord, est) }.sortedWith(compareBy<Regione> { it.mondo }.thenBy { it.area })
+            d = d.copy(disponibili = tutte.map { it.nome }, perIlGiro = regioni.count { !it.mondo })
+            when {
+                tutte.none { !it.mondo } -> return assente(
+                    "In Ortix Mappe non c'è ancora la mappa scaricata di una regione, e Moto usa solo quella. $COME_SCARICARE",
+                    if (tutte.isEmpty()) "nessuna mappa scaricata in Ortix Mappe" else "c'è solo la mappa del mondo a bassa definizione",
+                )
+                regioni.none { !it.mondo } -> return assente(
+                    "Le mappe scaricate in Ortix Mappe (${tutte.filter { !it.mondo }.take(4).joinToString(", ") { it.nome }}) non coprono questo giro. " +
+                        "Scarica la regione del giro. $COME_SCARICARE",
+                    "nessuna mappa scaricata copre il giro",
+                )
+            }
 
             val archivi = regioni.mapNotNull { r ->
                 val descrittore = context.contentResolver.openFileDescriptor(base.buildUpon().appendPath("regioni").appendPath(r.id).build(), "r")
                     ?: return@mapNotNull null
                 aperti += descrittore
                 val canale = FileInputStream(descrittore.fileDescriptor).channel
-                r to Pmtiles { da, quanti ->
-                    val b = ByteBuffer.allocate(quanti)
-                    var posto = da
-                    while (b.hasRemaining()) { val letti = canale.read(b, posto); if (letti <= 0) break; posto += letti }
-                    if (b.hasRemaining()) b.array().copyOf(b.position()) else b.array()
-                }
+                runCatching {
+                    r to Pmtiles { da, quanti ->
+                        val b = ByteBuffer.allocate(quanti)
+                        var posto = da
+                        while (b.hasRemaining()) { val letti = canale.read(b, posto); if (letti <= 0) break; posto += letti }
+                        if (b.hasRemaining()) b.array().copyOf(b.position()) else b.array()
+                    }
+                }.getOrNull()
             }
-            if (archivi.isEmpty()) return assente("La mappa non si legge.")
+            if (archivi.none { !it.first.mondo }) {
+                aperti.forEach { runCatching { it.close() } }
+                return assente("La mappa scaricata in Ortix Mappe non si legge: prova ad aggiornarla da Ortix Mappe.", "l'archivio della regione non si apre")
+            }
             val testo = (if (scuro) leggi(context, "stile/scuro") else null) ?: leggi(context, "stile")
-                ?: run { aperti.forEach { it.close() }; return assente("La mappa non si legge.") }
+                ?: run { aperti.forEach { it.close() }; return assente("Ortix Mappe non ha dato lo stile della mappa.", "lo stile della mappa non si legge") }
 
             val chiave = java.util.UUID.randomUUID().toString().replace("-", "")
             val zoomMax = archivi.maxOf { it.first.zoomMax }
@@ -95,20 +145,16 @@ object PonteMappe {
                 caratteri = stato["caratteri"] == "1", simboli = stato["simboli"] == "1",
             )
             TessereLocali.metti(context, chiave, archivi.map { it.second })
-            val soloMondo = archivi.all { it.first.mondo }
             return StatoMappa.Pronta(
-                MappaPronta(
-                    stile, stato["attribuzione"].orEmpty().ifBlank { "© OpenStreetMap" },
-                    if (soloMondo) "Qui c'è solo la mappa del mondo a bassa definizione: scarica questa zona in Ortix Mappe." else null,
-                    zoomMax, chiave, aperti,
-                )
+                MappaPronta(stile, stato["attribuzione"].orEmpty().ifBlank { "© OpenStreetMap" }, null, zoomMax, chiave, aperti),
+                d.copy(motivo = "mappa letta" + if (stato["caratteri"] == "1") "" else ", senza scritte").riga(),
             )
         } catch (e: SecurityException) {
             aperti.forEach { runCatching { it.close() } }
-            return assente("Aggiorna Ortix Mappe: questa versione non dà le mappe a Ortix Moto.")
+            return assente("Ortix Mappe non dà le mappe a questa Ortix Moto: aggiorna tutte e due le app.", "Ortix Mappe ha rifiutato la richiesta (firma di Moto non ammessa)", apribile = false)
         } catch (e: Exception) {
             aperti.forEach { runCatching { it.close() } }
-            return assente("La mappa non si legge.")
+            return assente("La mappa di Ortix Mappe non si legge.", "errore di lettura: ${e.javaClass.simpleName}")
         }
     }
 
@@ -150,9 +196,11 @@ object PonteMappe {
         )
     }
 
-    private fun righe(context: Context, tabella: String): List<Map<String, String>> {
+    /** Null se il fornitore non ha risposto affatto (app delle mappe non avviata dal sistema). */
+    private fun righe(context: Context, tabella: String): List<Map<String, String>>? {
         val righe = ArrayList<Map<String, String>>()
-        context.contentResolver.query(base.buildUpon().appendPath(tabella).build(), null, null, null, null)?.use { c ->
+        val cursore = context.contentResolver.query(base.buildUpon().appendPath(tabella).build(), null, null, null, null) ?: return null
+        cursore.use { c ->
             while (c.moveToNext()) {
                 righe += (0 until c.columnCount).associate { c.getColumnName(it) to (c.getString(it) ?: "") }
             }

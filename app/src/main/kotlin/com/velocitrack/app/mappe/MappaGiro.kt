@@ -6,11 +6,17 @@ import android.view.MotionEvent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -40,19 +46,32 @@ import org.maplibre.android.offline.OfflineManager
 
 /**
  * Il giro sulla mappa di Ortix Mappe, letta dal telefono senza rete (docs/ponte-mappe.md).
- * Se la mappa non c'è resta la sagoma del giro, con una riga che dice che cosa manca.
+ * Se la mappa non c'è, o non si carica, resta il tracciato su sfondo neutro con la scala, la frase che dice
+ * che cosa manca e la riga di diagnosi.
  * [suStato] riceve lo stato quando è noto, per il tasto «Apri in Ortix Mappe».
  */
 @Composable
 fun MappaGiro(
     punti: List<PuntoGiro>, perVelocita: Boolean, modifier: Modifier = Modifier,
-    vuota: String = "Nessuna traccia GPS", suStato: (StatoMappa) -> Unit = {},
+    vuota: String = "Nessuna traccia GPS", suStato: (StatoMappa) -> Unit = {}, apriMappe: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val scuro = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val stato by produceState<StatoMappa?>(null, punti, scuro) {
-        value = null
-        if (punti.size < 2) return@produceState
+    // Tornando qui da Ortix Mappe (dopo aver scaricato la regione) la mappa viene cercata di nuovo.
+    val ciclo = LocalLifecycleOwner.current.lifecycle
+    var ritorni by remember { mutableIntStateOf(0) }
+    DisposableEffect(ciclo) {
+        var prima = true
+        val osservatore = LifecycleEventObserver { _, evento ->
+            if (evento == Lifecycle.Event.ON_START) { if (prima) prima = false else ritorni++ }
+        }
+        ciclo.addObserver(osservatore)
+        onDispose { ciclo.removeObserver(osservatore) }
+    }
+    val stato by produceState<StatoMappa?>(null, punti, scuro, ritorni) {
+        if (punti.size < 2) { value = null; return@produceState }
+        // Se la mappa è già a schermo e funziona, tornare qui non la ricarica.
+        if (value is StatoMappa.Pronta) return@produceState
         val pronto = withContext(Dispatchers.IO) {
             PonteMappe.prepara(
                 context.applicationContext,
@@ -64,28 +83,41 @@ fun MappaGiro(
     }
     val pronta = (stato as? StatoMappa.Pronta)?.mappa
     DisposableEffect(pronta) { onDispose { pronta?.close() } }
+    // La mappa c'è ma non è riuscita a caricarsi: si torna al tracciato, mai un riquadro vuoto.
+    var fallita by remember(pronta) { mutableStateOf<String?>(null) }
 
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (pronta == null) {
+        val piccolo = MaterialTheme.typography.bodySmall
+        val tenue = MaterialTheme.colorScheme.onSurfaceVariant
+        if (pronta == null || fallita != null) {
             TracciaGiro(punti, modifier, perVelocita = perVelocita, vuota = vuota)
-            val avviso = (stato as? StatoMappa.Assente)?.avviso
-            if (avviso != null && punti.size >= 2) {
-                Text("Qui c'è la sagoma del giro. $avviso", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (punti.size >= 2) {
+                val assente = stato as? StatoMappa.Assente
+                val avviso = when {
+                    fallita != null -> "La mappa di Ortix Mappe non si è caricata."
+                    assente != null -> assente.avviso
+                    else -> null
+                }
+                if (avviso != null) Text("Qui c'è il tracciato del giro, senza mappa sotto. $avviso", style = piccolo, color = tenue)
+                if (apriMappe != null && (fallita != null || assente?.apribile == true)) {
+                    OutlinedButton(onClick = apriMappe, modifier = Modifier.fillMaxWidth()) { Text("Apri Ortix Mappe sul giro") }
+                }
             }
         } else {
             val colore = MaterialTheme.colorScheme.primary
-            Mappa(pronta, punti, perVelocita, colore, modifier.clip(RoundedCornerShape(12.dp)))
-            Text(
-                listOfNotNull("Mappa di Ortix Mappe, letta dal telefono senza rete.", pronta.avviso, pronta.attribuzione).joinToString(" "),
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Mappa(pronta, punti, perVelocita, colore, modifier.clip(RoundedCornerShape(12.dp)), suErrore = { fallita = it })
+            Text("Mappa di Ortix Mappe, letta dal telefono senza rete. ${pronta.attribuzione}", style = piccolo, color = tenue)
+        }
+        val diagnosi = stato?.diagnosi?.let { if (fallita != null) "$it; poi la mappa non si è caricata: $fallita" else it }
+        if (!diagnosi.isNullOrBlank() && punti.size >= 2) {
+            SelectionContainer { Text("Diagnosi. $diagnosi", style = MaterialTheme.typography.labelSmall, color = tenue) }
         }
     }
 }
 
 @SuppressLint("ClickableViewAccessibility")
 @Composable
-private fun Mappa(pronta: MappaPronta, punti: List<PuntoGiro>, perVelocita: Boolean, colore: Color, modifier: Modifier) {
+private fun Mappa(pronta: MappaPronta, punti: List<PuntoGiro>, perVelocita: Boolean, colore: Color, modifier: Modifier, suErrore: (String) -> Unit) {
     val context = LocalContext.current
     val ciclo = LocalLifecycleOwner.current.lifecycle
     val vista = remember(pronta) {
@@ -93,6 +125,7 @@ private fun Mappa(pronta: MappaPronta, punti: List<PuntoGiro>, perVelocita: Bool
         MapView(context).apply {
             onCreate(null)
             // Dentro una pagina che scorre: mentre si tocca la mappa, la pagina resta ferma.
+            addOnDidFailLoadingMapListener { messaggio -> suErrore(messaggio?.take(120) ?: "errore senza testo") }
             setOnTouchListener { v, evento ->
                 if (evento.actionMasked == MotionEvent.ACTION_DOWN) v.parent?.requestDisallowInterceptTouchEvent(true)
                 false
@@ -102,7 +135,8 @@ private fun Mappa(pronta: MappaPronta, punti: List<PuntoGiro>, perVelocita: Bool
                     isLogoEnabled = false; isAttributionEnabled = false; isCompassEnabled = false
                     isRotateGesturesEnabled = false; isTiltGesturesEnabled = false
                 }
-                mappa.setMaxZoomPreference(pronta.zoomMax + 3.0)
+                // Le tessere vettoriali si ingrandiscono oltre il loro zoom: un giro corto deve riempire il riquadro.
+                mappa.setMaxZoomPreference(20.0)
                 val confini = LatLngBounds.Builder().apply { punti.forEach { include(LatLng(it.lat, it.lon)) } }.build()
                 post { runCatching { mappa.moveCamera(CameraUpdateFactory.newLatLngBounds(confini, 64)) } }
             }

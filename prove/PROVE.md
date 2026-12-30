@@ -35,3 +35,48 @@ Script: `emulatore.sh`, `dati-finti.sh`, `tocca.sh`. Schermate in `schermate/`.
 - Telefoni ARM: l'emulatore è x86_64; le librerie ARM a 64 e 32 bit sono nell'APK ma non sono state eseguite.
 - Giri lunghi (ore), tema chiaro e schermo in orizzontale: non guardati in questa tornata.
 - Lo zip dei sorgenti non è stato ricompilato per prova.
+
+## Tornata della 0.2.1 (30 dicembre 2026): la mappa che non si vedeva
+
+Emulatore mio, Android 15 con l'immagine che esegue anche le app arm64, APK **pubblicati esatti**: Ortix Moto 0.2.0
+e poi 0.2.1 (installate con `--abi arm64-v8a`, quindi con le librerie ARM a 64 bit), Ortix Mappe 0.1.3 e 0.1.2.
+Giri finti seminati nell'archivio. Dentro Ortix Mappe gli archivi di mappa sono stati messi a mano nella sua
+cartella `files/basemap/` (adb root): quello inventato delle prove, e due archivi veri e pubblici dello stesso
+formato delle regioni (uno di 0,4 MB e la mappa del mondo di 11 MB), con un giro inventato sopra. Nessuna regione
+italiana è stata scaricata (centinaia di megabyte).
+
+| Prova | Come | Esito |
+|---|---|---|
+| Causa: firme diverse e visibilità | 0.2.0 + Mappe 0.1.3 appena installate, Mappe mai aperta | il ponte risponde: nessun blocco |
+| Causa: che cosa scarica Mappe | in Mappe «Scarica l'area che stai visualizzando» senza la regione (1 MB) | finisce in `mbgl-offline.db`; `basemap/` non nasce; il ponte dà 0 regioni |
+| Causa: difetto della 0.2.0 | in Mappe solo la mappa del mondo | **riprodotto**: riquadro chiaro vuoto e giro ridotto a un puntino |
+| 0.2.1 sopra la 0.2.0 | `adb install -r` | 4 sessioni e 480 campioni conservati |
+| 0.2.1 sopra la 0.1.0 | 0.1.0, 3 sessioni finte, poi `install -r` | 3 sessioni e 360 campioni conservati, il giro si apre |
+| Solo mappa del mondo | come sopra, con la 0.2.1 | tracciato su sfondo neutro con scala, frase e diagnosi «c'è solo la mappa del mondo» |
+| Regione che non copre il giro | archivio vero altrove, giro nella zona finta | tracciato, «Le mappe scaricate (…) non coprono questo giro», diagnosi con i nomi (16) |
+| Nessuna mappa in Mappe | `basemap/` assente | tracciato, come scaricare la regione, diagnosi «mappe disponibili: 0» |
+| Mappa vera | archivio vero di regione, giro inventato sopra | mappa disegnata sotto il giro, giro a tutto riquadro; diagnosi «mappa letta, senza scritte» (schermata non messa qui: mostra una mappa vera) |
+| Mappe fermata | `am force-stop` di Mappe, poi si apre il giro | il ponte risponde lo stesso |
+| Ritorno da un'altra app | giro aperto senza mappa, archivio aggiunto mentre Moto è in secondo piano, ritorno | la mappa compare senza uscire dal giro |
+| Tasto «Apri Ortix Mappe sul giro» | tocco | Mappe si apre con la scheda del giro e lo inquadra |
+| Mappe vecchia | Ortix Mappe 0.1.2 | tracciato, «aggiornala alla 0.1.3», diagnosi «ponte assente» |
+| Mappe non installata | disinstallata | tracciato, «serve l'app Ortix Mappe», diagnosi «non trovata» (17) |
+| Prove automatiche | `./gradlew :app:testDebugUnitTest` | 59 prove, 0 fallite (aggiunte riga di diagnosi e scala) |
+
+Non provato in questa tornata: Mappe che non risponde perché il telefono la tiene ferma (la frase c'è, il caso non
+si riesce a provocare in emulatore); mappa che non finisce di caricarsi; una regione italiana vera scaricata da
+Mappe, con scritte; il ponte finto con la 0.2.1; registrazione, cartella e widget, che non sono cambiati.
+
+### Telefono vero con Android 7.1.2 (arm64, senza Google), utente di prova, 30 dicembre 2026
+
+APK firmato 0.2.1 con minSdk 25. Solo dati finti; alla fine app e file tolti.
+
+| Prova | Esito |
+|---|---|
+| Installazione e avvio | si installa e parte, icona PNG presente, nessun arresto nel registro |
+| Cartella scelta a mano con `.stfolder` e un file di sessione finto | «di Syncthing», «1 arrivate»: il giro compare nell'elenco |
+| Dettaglio del giro | dati, tracciato su sfondo neutro con scala «1 km», frase e diagnosi «Mappe: non trovata»; grafici |
+| Avvio di una registrazione «Solo GPS» | parte, servizio in primo piano attivo, «In attesa del GPS» (al chiuso); scartata |
+
+Non provato su quel telefono: la mappa (Ortix Mappe chiede Android 8), un giro vero con il GPS, il sensore, il widget.
+La ROM ha mostrato una sua richiesta di permesso «SafeMessage», lasciata scadere senza accettare.

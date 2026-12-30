@@ -12,10 +12,10 @@ android {
 
     defaultConfig {
         applicationId = "com.velocitrack.app"
-        minSdk = 26
+        minSdk = 25
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.2.1"
         // MapLibre ha codice nativo: telefoni ARM a 64 e 32 bit, più x86_64 per l'emulatore.
         ndk { abiFilters += setOf("arm64-v8a", "armeabi-v7a", "x86_64") }
     }
