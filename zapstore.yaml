@@ -1,4 +1,4 @@
-release_source: ./build/rilascio/OrtixMoto-0.2.2.apk
+release_source: ./build/rilascio/OrtixMoto-0.3.0.apk
 repository: https://github.com/alanbimbati/ortix-moto
 name: Ortix Moto
 summary: Inclinometro e giri in moto — piega, accelerazioni e velocità da un sensore Bluetooth o dal solo GPS, salvati in file tuoi.

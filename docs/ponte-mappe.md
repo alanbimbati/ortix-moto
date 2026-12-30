@@ -94,6 +94,39 @@ Moto sostituisce sempre tre cose e non guarda che cosa c'era: `sources.openmapti
 sorgente a tessere), `glyphs` e `sprite`. Se `caratteri` è 0 toglie le scritte (`text-field`);
 se `simboli` è 0 toglie `sprite`. Poi aggiunge i propri livelli del giro.
 
+## Elementi della strada (aggiunta chiesta da Ortix Moto 0.3.0)
+
+Serve a mostrare gli **autovelox fissi** e ad avvisare in avvicinamento. Le tessere non li contengono (lo schema
+OpenMapTiles non ha `highway=speed_camera`), ma Ortix Mappe li ha già sul telefono: i file `road-features`, uno per
+regione del catalogo, in `files/roadfeatures/<id>.bin`. Il ponte deve solo farli leggere. È un'aggiunta: `versione`
+resta `1`, e una Ortix Mappe che non la conosce risponde «indirizzo sconosciuto», che Moto capisce.
+
+### `content://it.ortix.mappe.ponte/strada` (query, una riga per file presente sul telefono)
+
+| Colonna | Tipo | Significato |
+|---|---|---|
+| `id` | testo | nome stabile del file, solo `[a-z0-9_-]` |
+| `sud`, `ovest`, `nord`, `est` | reale | rettangolo coperto, in gradi (0 se non si sa) |
+| `byte` | intero | grandezza del file |
+| `modificata` | intero | ultima modifica, millisecondi Unix: Moto rilegge il file solo se cambia |
+
+### `…/strada/<id>` (`openFile`, modo `"r"`)
+
+Il file così com'è: testo UTF-8 compresso con **gzip**, una riga per elemento,
+`lat<TAB>lon<TAB>tipo[<TAB>altro]`. Moto usa solo le righe con tipo `C` (autovelox fisso) e ignora le altre
+(`S` semaforo, `T` stop, `R` passaggio a livello, `H` dosso) e ogni colonna in più. File oltre 32 MB vengono saltati.
+
+### Che cosa serve in Ortix Mappe
+
+1. Esporre i due indirizzi qui sopra, con lo stesso controllo del chiamante del resto del ponte.
+2. Scaricare il file `road-features` di una regione **insieme alla regione** («Scarica anche…»): oggi arriva solo
+   quando si usa Mappe in quella zona, quindi chi scarica la mappa per Moto può non averlo.
+3. Facoltativo: aggiungere i **tutor** (relazioni `type=enforcement` con `enforcement=average_speed`: inizio e fine
+   tratto) con un tipo nuovo, per esempio `A`. Moto oggi lo ignorerebbe senza rompersi.
+
+Finché il punto 1 manca, Moto scrive «Questa Ortix Mappe non passa ancora gli autovelox a Ortix Moto» e il resto
+funziona. Con il punto 1 ma senza file: «Ortix Mappe non ha ancora i dati della strada per nessuna zona».
+
 ## Come Moto sceglie le tessere
 
 Per ogni tessera chiesta da MapLibre, Moto guarda le regioni non `mondo` il cui rettangolo la tocca,

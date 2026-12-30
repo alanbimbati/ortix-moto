@@ -23,6 +23,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.velocitrack.app.avvisi.Pericolo
 import com.velocitrack.app.ui.theme.DataVizColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -30,6 +31,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.sources.GeoJsonSource
@@ -43,14 +45,21 @@ private const val ZOOM_INIZIALE = 15.0
  * frase che dice che cosa manca.
  */
 @Composable
-fun MappaDalVivo(qui: PuntoGiro?, punti: List<PuntoGiro>, modifier: Modifier = Modifier, vuota: String) {
+fun MappaDalVivo(
+    qui: PuntoGiro?, punti: List<PuntoGiro>, modifier: Modifier = Modifier, vuota: String,
+    /** Dov'è parcheggiata la moto: allora la mappa inquadra moto e posizione e si può spostare a mano. */
+    moto: PuntoGiro? = null,
+    /** Autovelox e segnalazioni da disegnare. */
+    pericoli: List<Pericolo> = emptyList(),
+) {
     val context = LocalContext.current
     val scuro = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val ritorni = ritorniInPrimoPiano()
-    val conPosizione = qui != null
+    val riferimento = qui ?: moto
+    val conPosizione = riferimento != null
     // La mappa si cerca una volta, quando arriva la prima posizione, e di nuovo tornando da Ortix Mappe.
     val stato by produceState<StatoMappa?>(null, conPosizione, scuro, ritorni) {
-        val p = qui ?: run { value = null; return@produceState }
+        val p = riferimento ?: run { value = null; return@produceState }
         if (value is StatoMappa.Pronta) return@produceState
         value = withContext(Dispatchers.IO) { PonteMappe.prepara(context.applicationContext, p.lat, p.lon, p.lat, p.lon, scuro) }
     }
@@ -59,10 +68,10 @@ fun MappaDalVivo(qui: PuntoGiro?, punti: List<PuntoGiro>, modifier: Modifier = M
     var fallita by remember(pronta) { mutableStateOf<String?>(null) }
 
     Box(modifier) {
-        if (qui == null || pronta == null || fallita != null) {
+        if (riferimento == null || pronta == null || fallita != null) {
             TracciaGiro(punti, Modifier.fillMaxSize(), vuota = vuota)
             val avviso = when {
-                qui == null -> null
+                riferimento == null -> null
                 fallita != null -> "La mappa di Ortix Mappe non si è caricata."
                 else -> (stato as? StatoMappa.Assente)?.avviso
             }
@@ -74,7 +83,7 @@ fun MappaDalVivo(qui: PuntoGiro?, punti: List<PuntoGiro>, modifier: Modifier = M
                 )
             }
         } else {
-            Viva(pronta, punti, qui, MaterialTheme.colorScheme.primary, Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp)), suErrore = { fallita = it })
+            Viva(pronta, punti, qui, moto, pericoli, MaterialTheme.colorScheme.primary, Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp)), suErrore = { fallita = it })
             Text(
                 pronta.attribuzione, style = MaterialTheme.typography.labelSmall, color = Color(0xFF101410), maxLines = 1,
                 modifier = Modifier.align(Alignment.TopStart).padding(6.dp)
@@ -85,7 +94,10 @@ fun MappaDalVivo(qui: PuntoGiro?, punti: List<PuntoGiro>, modifier: Modifier = M
 }
 
 @Composable
-private fun Viva(pronta: MappaPronta, punti: List<PuntoGiro>, qui: PuntoGiro, colore: Color, modifier: Modifier, suErrore: (String) -> Unit) {
+private fun Viva(
+    pronta: MappaPronta, punti: List<PuntoGiro>, qui: PuntoGiro?, moto: PuntoGiro?, pericoli: List<Pericolo>,
+    colore: Color, modifier: Modifier, suErrore: (String) -> Unit,
+) {
     val context = LocalContext.current
     val vista = remember(pronta) {
         avviaMapLibre(context)
@@ -97,35 +109,57 @@ private fun Viva(pronta: MappaPronta, punti: List<PuntoGiro>, qui: PuntoGiro, co
                 mappa.uiSettings.apply {
                     isLogoEnabled = false; isAttributionEnabled = false; isCompassEnabled = false
                     isRotateGesturesEnabled = false; isTiltGesturesEnabled = false
-                    // La mappa segue la posizione: si ingrandisce e si rimpicciolisce, non si sposta a mano.
-                    isScrollGesturesEnabled = false
+                    // In registrazione la mappa segue la posizione: si ingrandisce e si rimpicciolisce, non si
+                    // sposta a mano. Cercando la moto invece la si guarda con calma, e si sposta.
+                    isScrollGesturesEnabled = moto != null
                 }
                 mappa.setMaxZoomPreference(20.0)
-                mappa.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(qui.lat, qui.lon), ZOOM_INIZIALE))
+                val centro = moto ?: qui
+                if (centro != null) mappa.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(centro.lat, centro.lon), if (moto != null) 16.0 else ZOOM_INIZIALE))
                 mappa.setStyle(Style.Builder().fromJson(stile))
             }
         }
     }
     CicloDellaMappa(vista)
     // Cambiano solo i dati del percorso: lo stile e le tessere restano quelli, la mappa non si ricarica.
-    val dati = remember(punti, qui) { datiDalVivo(punti, qui).toString() }
+    val dati = remember(punti, qui, moto, pericoli) { datiDalVivo(punti, qui, moto, pericoli).toString() }
+    // Cercando la moto: si inquadrano la moto e la propria posizione.
+    var inquadrataIn by remember(pronta) { mutableStateOf<LatLng?>(null) }
     AndroidView(factory = { vista }, modifier = modifier, update = { v ->
         if (v.tag != dati) {
             v.tag = dati
             v.getMapAsync { mappa ->
                 mappa.getStyle { stile -> stile.getSourceAs<GeoJsonSource>("giro")?.setGeoJson(dati) }
-                mappa.animateCamera(CameraUpdateFactory.newLatLng(LatLng(qui.lat, qui.lon)), 600)
+                when {
+                    moto == null -> qui?.let { mappa.animateCamera(CameraUpdateFactory.newLatLng(LatLng(it.lat, it.lon)), 600) }
+                    qui != null -> {
+                        // Si inquadrano tutti e due la prima volta, e di nuovo quando ci si è spostati fuori dal riquadro.
+                        val lontani = kotlin.math.abs(qui.lat - moto.lat) > 0.0003 || kotlin.math.abs(qui.lon - moto.lon) > 0.0004
+                        val posizione = LatLng(qui.lat, qui.lon)
+                        val fuori = runCatching { !mappa.projection.visibleRegion.latLngBounds.contains(posizione) }.getOrDefault(false)
+                        val spostato = inquadrataIn?.let { it.distanceTo(posizione) > 50.0 } ?: true
+                        if (lontani && spostato && (inquadrataIn == null || fuori)) {
+                            inquadrataIn = posizione
+                            v.post {
+                                runCatching {
+                                    val confini = LatLngBounds.Builder().include(posizione).include(LatLng(moto.lat, moto.lon)).build()
+                                    mappa.animateCamera(CameraUpdateFactory.newLatLngBounds(confini, 110), 600)
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     })
 }
 
-/** Il percorso fatto finora, la partenza e la posizione di adesso, come dati per la mappa. */
-internal fun datiDalVivo(punti: List<PuntoGiro>, qui: PuntoGiro): JSONObject {
+/** Il percorso fatto finora, la partenza, la posizione di adesso, la moto parcheggiata e i pericoli, come dati per la mappa. */
+internal fun datiDalVivo(punti: List<PuntoGiro>, qui: PuntoGiro?, moto: PuntoGiro? = null, pericoli: List<Pericolo> = emptyList()): JSONObject {
     val elementi = JSONArray()
-    fun punto(p: PuntoGiro, tipo: String) = elementi.put(
-        JSONObject().put("type", "Feature").put("properties", JSONObject().put("tipo", tipo))
-            .put("geometry", JSONObject().put("type", "Point").put("coordinates", JSONArray().put(p.lon).put(p.lat)))
+    fun punto(lat: Double, lon: Double, tipo: String, lettera: String = "") = elementi.put(
+        JSONObject().put("type", "Feature").put("properties", JSONObject().put("tipo", tipo).put("lettera", lettera))
+            .put("geometry", JSONObject().put("type", "Point").put("coordinates", JSONArray().put(lon).put(lat)))
     )
     if (punti.size >= 2) {
         val coordinate = JSONArray()
@@ -135,8 +169,11 @@ internal fun datiDalVivo(punti: List<PuntoGiro>, qui: PuntoGiro): JSONObject {
                 .put("geometry", JSONObject().put("type", "LineString").put("coordinates", coordinate))
         )
     }
-    punti.firstOrNull()?.let { punto(it, "partenza") }
-    punto(qui, "qui")
+    // I pericoli sotto, la posizione sopra a tutto.
+    pericoli.forEach { punto(it.lat, it.lon, if (it.tipo == Pericolo.Tipo.AUTOVELOX) "autovelox" else "controllo", if (it.tipo == Pericolo.Tipo.AUTOVELOX) "V" else "C") }
+    punti.firstOrNull()?.let { punto(it.lat, it.lon, "partenza") }
+    moto?.let { punto(it.lat, it.lon, "moto", "P") }
+    qui?.let { punto(it.lat, it.lon, "qui") }
     return JSONObject().put("type", "FeatureCollection").put("features", elementi)
 }
 
@@ -161,6 +198,25 @@ internal fun stileDalVivo(base: JSONObject, colore: String): JSONObject {
         JSONObject().put("id", "giro-partenza").put("type", "circle").put("source", "giro").put("filter", tipo("partenza"))
             .put("paint", JSONObject().put("circle-radius", 7).put("circle-color", "#101410").put("circle-stroke-width", 2).put("circle-stroke-color", "#FFFFFF"))
     )
+    // Autovelox (V, giallo), posti di controllo segnalati (C, azzurro), moto parcheggiata (P): il segno è la lettera,
+    // il colore aiuta soltanto. Le lettere usano i caratteri di Ortix Mappe; se mancano restano i cerchi con il bordo.
+    fun tra(vararg tipi: String) = JSONArray().put("in").put(JSONArray().put("get").put("tipo")).put(JSONArray().put("literal").put(JSONArray(tipi.toList())))
+    val perTipo = JSONArray().put("match").put(JSONArray().put("get").put("tipo")).put("autovelox").put("#FFC400").put("controllo").put("#7FD4FF").put("#FFFFFF")
+    livelli.put(
+        JSONObject().put("id", "giro-segni").put("type", "circle").put("source", "giro").put("filter", tra("autovelox", "controllo", "moto"))
+            .put("paint", JSONObject().put("circle-radius", 13).put("circle-color", perTipo).put("circle-stroke-width", 3).put("circle-stroke-color", "#101410"))
+    )
+    carattere(livelli)?.let { pila ->
+        livelli.put(
+            JSONObject().put("id", "giro-lettere").put("type", "symbol").put("source", "giro").put("filter", tra("autovelox", "controllo", "moto"))
+                .put(
+                    "layout",
+                    JSONObject().put("text-field", JSONArray().put("get").put("lettera")).put("text-font", pila).put("text-size", 15)
+                        .put("text-allow-overlap", true).put("text-ignore-placement", true),
+                )
+                .put("paint", JSONObject().put("text-color", "#101410"))
+        )
+    }
     // Posizione di adesso: cerchio del colore dell'app con doppio bordo, si distingue anche senza colori.
     livelli.put(
         JSONObject().put("id", "giro-qui-alone").put("type", "circle").put("source", "giro").put("filter", tipo("qui"))
@@ -171,4 +227,14 @@ internal fun stileDalVivo(base: JSONObject, colore: String): JSONObject {
             .put("paint", JSONObject().put("circle-radius", 9).put("circle-color", colore).put("circle-stroke-width", 3).put("circle-stroke-color", "#FFFFFF"))
     )
     return stile
+}
+
+/** La pila di caratteri che lo stile di Ortix Mappe usa già per le sue scritte, o null se non ne ha. */
+private fun carattere(livelli: JSONArray): JSONArray? {
+    for (i in 0 until livelli.length()) {
+        val pila = livelli.optJSONObject(i)?.optJSONObject("layout")?.optJSONArray("text-font")
+        // Solo pile scritte per esteso: un'espressione qui non si può riusare così com'è.
+        if (pila != null && pila.length() > 0 && (0 until pila.length()).all { pila.opt(it) is String }) return pila
+    }
+    return null
 }

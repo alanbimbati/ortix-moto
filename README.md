@@ -12,7 +12,15 @@ registra il giro e lo salva come file leggibile in una cartella tua.
   partire) e poi in ogni giro salvato, anche senza rete: le mappe già scaricate lì non si
   scaricano una seconda volta ([docs/ponte-mappe.md](docs/ponte-mappe.md), serve Ortix Mappe 0.1.3). Vale per le **regioni intere**
   scaricate in Ortix Mappe; senza, il tracciato si vede lo stesso su sfondo neutro con la scala. Esportazione GPX e CSV.
-- Widget «Ultimo giro».
+- **Parcheggio**: «Salva parcheggio» alla fine del giro o dalla schermata principale (posizione, ora,
+  nota e foto a scelta); «Dov'è la moto» la mostra sulla mappa con distanza e direzione e la apre in Ortix Mappe.
+  Sta in `Ortix/Moto/parcheggio/`, quindi viaggia con la cartella.
+- **Autovelox fissi**: presi da Ortix Mappe quando li passa (serve una sua versione che li esponga, vedi
+  [docs/ponte-mappe.md](docs/ponte-mappe.md)); si vedono sulla mappa e l'app avvisa in avvicinamento con suono e
+  vibrazione regolabili. I tutor non ci sono.
+- **Posti di controllo**: segnalazioni proprie con un tocco durante il giro, valide 2 ore, salvate in
+  `Ortix/Moto/segnalazioni/`: le vede solo chi condivide la cartella. Non sono dati in tempo reale di altri utenti.
+- Widget «Ultimo giro» e «Parcheggio».
 
 Testi dell'app in italiano. Provata su emulatore, non ancora su una moto vera con questa versione.
 
@@ -53,7 +61,10 @@ cartella/   formato dei file, unione con la cartella, tramite Ortix o cartella s
 mappe/      mappa del giro: MapLibre con le tessere lette da Ortix Mappe (PonteMappe, Pmtiles,
             TessereLocali), tracciato di riserva con scala, diagnosi, apertura in Ortix Mappe
 history/    elenco, dettaglio con grafici, analisi delle curve, GPX/CSV
-widget/     «Ultimo giro»
+parcheggio/ dove sta la moto: formato del file, schermata «Dov'è la moto»
+avvisi/     autovelox letti dal ponte, segnalazioni proprie, regole dell'avviso in avvicinamento
+condivisi/  parcheggio e segnalazioni: copia sul telefono e unione con la cartella
+widget/     «Ultimo giro», «Parcheggio»
 it/ortix/centro/  client di Ortix, copiato com'è (docs/componenti.json)
 ```
 

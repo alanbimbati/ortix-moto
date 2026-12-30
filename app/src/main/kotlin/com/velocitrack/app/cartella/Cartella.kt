@@ -2,11 +2,12 @@ package com.velocitrack.app.cartella
 
 import java.io.File
 
-/** Un file della sottocartella `sessioni`. */
+/** Un file di una sottocartella della cartella dei dati. */
 data class Voce(val nome: String, val dimensione: Long)
 
 /**
- * La sottocartella `sessioni` della cartella dei dati, comunque ci si arrivi (percorso o documenti).
+ * Una sottocartella della cartella dei dati (`sessioni`, `parcheggio`, `segnalazioni`), comunque ci si arrivi
+ * (percorso o documenti).
  * Nessuna funzione lancia eccezioni: una cartella che sparisce a metà non deve fermare l'app.
  */
 interface Cartella {
@@ -24,8 +25,8 @@ interface Cartella {
 internal fun temporaneo(nome: String) = ".syncthing.$nome.tmp"
 
 /** Cartella raggiunta con un percorso: sul PC, nei test, o quando l'app ha accesso ai file. */
-class CartellaFile(private val radice: File) : Cartella {
-    private val sessioni = File(radice, FormatoSessione.SOTTOCARTELLA)
+class CartellaFile(private val radice: File, sottocartella: String = FormatoSessione.SOTTOCARTELLA) : Cartella {
+    private val sessioni = File(radice, sottocartella)
 
     override fun voci(): List<Voce>? {
         if (!radice.isDirectory) return null

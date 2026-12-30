@@ -10,6 +10,11 @@ Moto/
   sessioni/
     20261229T101500.123Z.json        una sessione
     20261229T101500.123Z.eliminata   segnala che quella sessione è stata eliminata
+  parcheggio/                        dalla 0.3.0
+    parcheggio.json                  dove sta la moto (uno solo)
+    foto-1798539300123.jpg           la sua foto, se c'è
+  segnalazioni/                      dalla 0.3.0
+    1798539300123-k3x9.json          un posto di controllo segnalato a mano
 ```
 
 - Il nome è l'istante di inizio in UTC, con i millisecondi. È anche l'identità della sessione.
@@ -86,3 +91,44 @@ Il telefono tiene anche una copia propria (database dell'app), quindi l'app funz
 ## Che cosa non c'è nella cartella
 
 Impostazioni, sensore scelto, tara: riguardano il singolo telefono. Nessun nome di dispositivo o di persona.
+
+## Parcheggio (dalla 0.3.0)
+
+`parcheggio/parcheggio.json`, uno solo. A differenza delle sessioni **si modifica**: fra due dispositivi vince quello
+con `modificato_ms` più alto. Togliere il parcheggio non cancella il file: lo riscrive con `tolto: true`, così un
+dispositivo che ha ancora quello vecchio non lo rimette in giro.
+
+```json
+{
+    "formato": "ortix-moto-parcheggio",
+    "versione": 1,
+    "lat": 45.1,
+    "lon": 9.2,
+    "ora_ms": 1798539300123,
+    "precisione_m": 6.5,
+    "nota": "Fila B",
+    "foto": "foto-1798539320000.jpg",
+    "modificato_ms": 1798539320000,
+    "tolto": false,
+    "scritto_da": "Ortix Moto 0.3.0"
+}
+```
+
+- `precisione_m` e `foto` possono mancare. La nota ha al più 300 caratteri.
+- La foto è un JPEG rimpicciolito (lato lungo al più 1600 punti), senza dati EXIF. Il nome è sempre
+  `foto-<millisecondi>.jpg`: un nome diverso viene ignorato. Le foto non più citate vengono eliminate.
+- Un file con `versione` più alta o che non si capisce non viene sovrascritto.
+
+## Segnalazioni (dalla 0.3.0)
+
+Un file per segnalazione in `segnalazioni/`, con nome `<creata_ms>-<quattro caratteri a caso>.json`: due
+dispositivi non scrivono mai lo stesso file.
+
+```json
+{"formato":"ortix-moto-segnalazione","versione":1,"tipo":"posto_di_controllo","lat":45.1,"lon":9.2,"creata_ms":1798539300123,"scade_ms":1798546500123,"tolta":false,"scritto_da":"Ortix Moto 0.3.0"}
+```
+
+- Vale fino a `scade_ms`, cioè 2 ore; una scadenza più lunga viene accorciata a 2 ore da chi legge.
+- `tolta: true` la spegne per tutti: è l'unico cambio che un file subisce.
+- Un'ora dopo la scadenza il file viene eliminato da chiunque lo veda. Le copie `*.sync-conflict-*` si ignorano.
+- Sono segnalazioni di chi condivide la cartella: non c'è nessun servizio in mezzo.

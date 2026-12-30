@@ -6,6 +6,9 @@ import com.velocitrack.app.data.VelociTrackDatabase
 import com.velocitrack.app.location.LocationRepository
 import com.velocitrack.app.recording.RideController
 import com.velocitrack.app.sensor.SensorSettings
+import com.velocitrack.app.avvisi.Avvisi
+import com.velocitrack.app.condivisi.DatiCondivisi
+import com.velocitrack.app.widget.ParcheggioWidget
 import com.velocitrack.app.widget.UltimoGiroWidget
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -18,8 +21,11 @@ class AppContainer(app: Application) {
     val sessionDao = database.sessionDao()
     val sensorSettings = SensorSettings(app)
     val locationRepository = LocationRepository(app)
-    val cartella = CartellaDati(app, sessionDao, scope, dopoUnione = { UltimoGiroWidget.aggiorna(app) })
-    val ride = RideController(app, scope, sessionDao, locationRepository, dopoSalvataggio = {
+    /** Parcheggio e segnalazioni: a ogni cambio si aggiorna il widget e si porta il cambio nella cartella. */
+    val condivisi: DatiCondivisi = DatiCondivisi(app, suCambio = { ParcheggioWidget.aggiorna(app); cartella.sincronizza() })
+    val cartella: CartellaDati = CartellaDati(app, sessionDao, scope, condivisi, dopoUnione = { UltimoGiroWidget.aggiorna(app); ParcheggioWidget.aggiorna(app) })
+    val avvisi = Avvisi(app, scope, condivisi)
+    val ride = RideController(app, scope, sessionDao, locationRepository, avvisi = avvisi, dopoSalvataggio = {
         UltimoGiroWidget.aggiorna(app)
         cartella.sincronizza()
     })

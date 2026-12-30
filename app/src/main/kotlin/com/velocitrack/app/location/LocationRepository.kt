@@ -16,6 +16,8 @@ data class LocationSample(
     val speedKmh: Float?,
     val accuracyM: Float?,
     val timestampMs: Long,
+    /** Direzione di marcia in gradi dal nord; null quando il GPS non la dà (da fermi). */
+    val bearingDeg: Float? = null,
 )
 
 /** GPS del telefono tramite Android, senza i servizi di Google. */
@@ -38,6 +40,7 @@ class LocationRepository(context: Context) {
                     speedKmh = if (location.hasSpeed()) location.speed * 3.6f else null,
                     accuracyM = if (location.hasAccuracy()) location.accuracy else null,
                     timestampMs = System.currentTimeMillis(),
+                    bearingDeg = if (location.hasBearing()) location.bearing else null,
                 )
             )
         }

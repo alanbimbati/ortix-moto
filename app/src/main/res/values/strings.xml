@@ -2,4 +2,6 @@
     <string name="app_name">Ortix Moto</string>
     <string name="widget_nome">Ultimo giro</string>
     <string name="widget_descrizione">Chilometri, durata e piega dell\'ultimo giro, con i totali.</string>
+    <string name="widget_parcheggio_nome">Parcheggio</string>
+    <string name="widget_parcheggio_descrizione">Dove hai lasciato la moto e a che ora</string>
 </resources>

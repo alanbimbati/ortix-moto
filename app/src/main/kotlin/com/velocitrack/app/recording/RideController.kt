@@ -41,6 +41,8 @@ data class RideState(
     val saving: Boolean = false,
     /** Posizioni della sessione in corso (longitudine, latitudine), sfoltite: per il disegno dal vivo. */
     val percorso: List<Pair<Double, Double>> = emptyList(),
+    /** Il giro è appena stato salvato: la schermata propone di salvare il parcheggio. */
+    val fineGiro: Boolean = false,
 )
 
 /**
@@ -54,6 +56,7 @@ class RideController(
     private val scope: CoroutineScope,
     private val sessionDao: SessionDao,
     private val locationRepository: LocationRepository,
+    private val avvisi: com.velocitrack.app.avvisi.Avvisi? = null,
     private val dopoSalvataggio: () -> Unit = {},
     private val now: () -> Long = System::currentTimeMillis,
 ) {
@@ -104,6 +107,7 @@ class RideController(
 
     /** Idempotent; call once location permission is granted. */
     fun startGps() {
+        avvisi?.cerca()
         if (gpsJob != null || !hasLocationPermission()) return
         gpsJob = scope.launch {
             locationRepository.locationUpdates()
@@ -111,6 +115,7 @@ class RideController(
                 .collect { fix ->
                     recorder.onLocation(fix.latitude, fix.longitude, fix.speedKmh ?: 0f, fix.accuracyM, now())
                     _state.update { it.copy(location = fix, stats = recorder.stats, percorso = allunga(it.percorso, fix)) }
+                    avvisi?.suPosizione(fix)
                 }
         }
     }
@@ -174,8 +179,7 @@ class RideController(
                 )
             }
             sessionDao.insertSessionWithSamples(entity, samples)
-            _state.update { it.copy(saving = false) }
-            message("Sessione salvata")
+            _state.update { it.copy(saving = false, fineGiro = true) }
             dopoSalvataggio()
         }
     }
@@ -204,6 +208,8 @@ class RideController(
         val base = if (percorso.size >= MAX_PUNTI) percorso.filterIndexed { i, _ -> i % 2 == 0 } else percorso
         return base + punto
     }
+
+    fun chiudiFineGiro() = _state.update { it.copy(fineGiro = false) }
 
     fun clearMessage() = _state.update { it.copy(message = null) }
 

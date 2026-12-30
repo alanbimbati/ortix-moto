@@ -215,6 +215,45 @@ object PonteMappe {
         null
     }
 
+    /** Che cosa si è riusciti a leggere degli elementi della strada (docs/ponte-mappe.md). */
+    sealed interface Strada {
+        /** Un file per regione: identità, ultima modifica e contenuto compresso. */
+        data class Letta(val file: List<Triple<String, Long, ByteArray>>) : Strada
+        data class Assente(val motivo: String) : Strada
+    }
+
+    /**
+     * Gli elementi della strada che Ortix Mappe ha sul telefono, se questa Ortix Mappe li offre.
+     * Da chiamare fuori dal filo principale. [gia] dice quali file (identità e ultima modifica) si hanno già:
+     * per quelli il contenuto torna vuoto e non viene riletto.
+     */
+    fun strada(context: Context, gia: Map<String, Long> = emptyMap()): Strada {
+        if (!OrtixMappe.installata(context)) return Strada.Assente("Ortix Mappe non è installata.")
+        val fornitore = context.packageManager.resolveContentProvider(AUTHORITY, 0)
+        if (fornitore == null || fornitore.packageName != OrtixMappe.PACCHETTO || !firmaAttesa(context)) {
+            return Strada.Assente("Questa Ortix Mappe non passa i suoi dati a Ortix Moto.")
+        }
+        return try {
+            val righe = righe(context, "strada") ?: return Strada.Assente("Ortix Mappe non ha risposto: aprila una volta e torna qui.")
+            val file = ArrayList<Triple<String, Long, ByteArray>>()
+            for (riga in righe) {
+                val id = riga["id"]?.takeIf { Regex("^[a-z0-9_-]{1,64}$").matches(it) } ?: continue
+                val modificata = riga["modificata"]?.toLongOrNull() ?: 0L
+                if ((riga["byte"]?.toLongOrNull() ?: 0L) > 32L * 1024 * 1024) continue
+                if (gia[id] == modificata) { file += Triple(id, modificata, ByteArray(0)); continue }
+                leggi(context, "strada/$id")?.let { file += Triple(id, modificata, it) }
+            }
+            Strada.Letta(file)
+        } catch (e: IllegalArgumentException) {
+            // «indirizzo sconosciuto»: è una Ortix Mappe che non conosce ancora questa parte del ponte.
+            Strada.Assente("Questa Ortix Mappe non passa ancora gli autovelox a Ortix Moto: serve una versione più nuova.")
+        } catch (e: SecurityException) {
+            Strada.Assente("Ortix Mappe non riconosce questa Ortix Moto: aggiorna tutte e due le app.")
+        } catch (e: Exception) {
+            Strada.Assente("Gli autovelox di Ortix Mappe non si leggono (${e.javaClass.simpleName}).")
+        }
+    }
+
     /** La compilazione di prova accetta anche il ponte finto, che non può avere la firma vera. */
     private fun firmaAttesa(context: Context): Boolean {
         if (BuildConfig.DEBUG) return true

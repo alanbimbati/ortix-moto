@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -45,6 +46,12 @@ import androidx.lifecycle.viewmodel.CreationExtras
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.velocitrack.app.history.HistoryScreen
 import com.velocitrack.app.history.HistoryViewModel
+import com.velocitrack.app.avvisi.AvvisiScreen
+import com.velocitrack.app.condivisi.attivo
+import com.velocitrack.app.parcheggio.Parcheggio
+import com.velocitrack.app.parcheggio.ParcheggioScreen
+import com.velocitrack.app.parcheggio.quandoAParole
+import com.velocitrack.app.widget.ParcheggioWidget
 import com.velocitrack.app.history.SessionDetailScreen
 import com.velocitrack.app.history.SessionDetailViewModel
 import com.velocitrack.app.recording.RecorderPhase
@@ -88,6 +95,13 @@ class MainActivity : ComponentActivity() {
     private val phoneSource by lazy { PhoneSensorSource(applicationContext) }
     private val soloGps by lazy { SoloGpsSource() }
     private var osservatore: Any? = null
+    /** Schermata chiesta da fuori (il widget «Parcheggio»). */
+    private var richiesta by mutableStateOf<String?>(null)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        richiesta = intent.getStringExtra(ParcheggioWidget.APRI)
+    }
 
     /** A ogni ritorno in primo piano si guarda se nella cartella è arrivato qualcosa. */
     override fun onStart() {
@@ -104,6 +118,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val ride = container.ride
+        if (savedInstanceState == null) richiesta = intent?.getStringExtra(ParcheggioWidget.APRI)
 
         setContent {
             // Navigazione piccola e senza librerie: una pila di schermate.
@@ -114,6 +129,12 @@ class MainActivity : ComponentActivity() {
             fun indietro() { if (pila.size > 1) pila.removeAt(pila.lastIndex) }
             fun cruscotto() { pila.clear(); pila += "home"; pila += "dashboard" }
             BackHandler(enabled = pila.size > 1) { indietro() }
+            LaunchedEffect(richiesta) { if (richiesta == ParcheggioWidget.PARCHEGGIO) { vai("parcheggio"); richiesta = null } }
+            var permessoPosizione by remember { mutableStateOf(granted(Manifest.permission.ACCESS_FINE_LOCATION)) }
+            val posizioneLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+                permessoPosizione = granted(Manifest.permission.ACCESS_FINE_LOCATION)
+            }
+            val parcheggio by container.condivisi.parcheggio.collectAsState()
             val scope = rememberCoroutineScope()
             val settingsVm: SettingsViewModel = viewModel(factory = factory {
                 SettingsViewModel(SettingsRepository(applicationContext), container.sensorSettings, container.cartella)
@@ -230,11 +251,25 @@ class MainActivity : ComponentActivity() {
                 val schermata = pila.last()
                 when {
                     schermata == "home" -> HomeScreen(
+                        cartella = container.cartella,
+                        parcheggio = parcheggio.attivo,
+                        onParcheggio = { vai("parcheggio") },
+                        onAvvisi = { vai("avvisi") },
                         onSensor = ::openSensorPicker,
                         onGpsOnly = { apriCon(soloGps) },
                         onHistory = { vai("history") },
                         onSettings = { vai("settings") },
                     )
+                    schermata == "parcheggio" -> ParcheggioScreen(
+                        condivisi = container.condivisi, ride = ride,
+                        permesso = permessoPosizione,
+                        chiediPermesso = { posizioneLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)) },
+                        onBack = ::indietro,
+                    )
+                    schermata == "avvisi" -> {
+                        val stato by ride.state.collectAsState()
+                        AvvisiScreen(container.avvisi, container.condivisi, stato.location, onBack = ::indietro)
+                    }
                     schermata == "sensors" -> SensorPickerScreen(onBack = ::indietro, onPicked = { useSensor(it) })
                     schermata == "dashboard" -> {
                         LaunchedEffect(Unit) { ride.startGps() }
@@ -242,6 +277,9 @@ class MainActivity : ComponentActivity() {
                             ride = ride,
                             onOpenSettings = { vai("settings") },
                             onOpenHistory = { vai("history") },
+                            avvisi = container.avvisi,
+                            condivisi = container.condivisi,
+                            onParcheggio = { vai("parcheggio") },
                             onStartRequested = {
                                 when {
                                     !recordingPermissions().all(::granted) -> recordingLauncher.launch(recordingPermissions())
@@ -293,7 +331,11 @@ private inline fun <T : ViewModel> factory(crossinline build: () -> T): ViewMode
     }
 
 @Composable
-private fun HomeScreen(onSensor: () -> Unit, onGpsOnly: () -> Unit, onHistory: () -> Unit, onSettings: () -> Unit) {
+private fun HomeScreen(
+    cartella: com.velocitrack.app.cartella.CartellaDati,
+    parcheggio: Parcheggio?, onParcheggio: () -> Unit, onAvvisi: () -> Unit,
+    onSensor: () -> Unit, onGpsOnly: () -> Unit, onHistory: () -> Unit, onSettings: () -> Unit,
+) {
     val big = Modifier.fillMaxWidth().heightIn(min = 64.dp)
     Scaffold { padding ->
         Column(
@@ -302,10 +344,55 @@ private fun HomeScreen(onSensor: () -> Unit, onGpsOnly: () -> Unit, onHistory: (
         ) {
             Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMedium)
             Text("Collega il sensore Witmotion BWT901CL per la piega, oppure registra il giro con il solo GPS.", style = MaterialTheme.typography.bodyMedium)
+            PropostaCartella(cartella)
             Button(onClick = onSensor, modifier = big) { Text("Collega sensore BWT901CL") }
             OutlinedButton(onClick = onGpsOnly, modifier = big) { Text("Solo GPS, senza sensore") }
+            if (parcheggio == null) OutlinedButton(onClick = onParcheggio, modifier = big) { Text("Salva parcheggio") }
+            else Button(onClick = onParcheggio, modifier = big) {
+                Text("Dov'è la moto · parcheggiata ${quandoAParole(parcheggio.oraMs, System.currentTimeMillis())}", textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            }
+            OutlinedButton(onClick = onAvvisi, modifier = big) { Text("Autovelox e segnalazioni") }
             OutlinedButton(onClick = onHistory, modifier = big) { Text("Sessioni salvate") }
             OutlinedButton(onClick = onSettings, modifier = big) { Text("Impostazioni") }
+        }
+    }
+}
+
+const val CARTELLA_POSIZIONI = "Nella cartella ci sono i percorsi dei giri e il posto dove parcheggi: condividila con i tuoi dispositivi, e con altre persone solo se vuoi che li vedano."
+
+/**
+ * La cartella predefinita è Ortix/Moto: la si propone qui, al primo avvio, e non solo nelle impostazioni.
+ * Dopo la conferma in Ortix si propone di condividerla. Chi dice «Non ora» non viene più disturbato.
+ */
+@Composable
+private fun PropostaCartella(cartella: com.velocitrack.app.cartella.CartellaDati) {
+    val stato by cartella.stato.collectAsState()
+    val contesto = LocalContext.current
+    val activity = contesto as? android.app.Activity
+    val scelte = remember { contesto.getSharedPreferences("proposta_cartella", android.content.Context.MODE_PRIVATE) }
+    var rifiutata by remember { mutableStateOf(scelte.getBoolean("rifiutata", false)) }
+    var condivisioneVista by remember { mutableStateOf(scelte.getBoolean("condivisione_vista", false)) }
+    val proponi = stato.origine == com.velocitrack.app.cartella.Origine.NESSUNA && stato.ortix && !rifiutata
+    val condividi = stato.origine == com.velocitrack.app.cartella.Origine.ORTIX && stato.dispositivi.isEmpty() && !condivisioneVista
+    if (!proponi && !condividi) return
+    androidx.compose.material3.Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (proponi) {
+                Text("Tieni i dati in Ortix/Moto", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Giri, parcheggio e segnalazioni vanno nella cartella Ortix/Moto, che puoi poi condividere con un altro tuo telefono. " +
+                        "Quelli che hai già restano anche qui sul telefono. Lo confermi in Ortix.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                if (stato.richiestaFallita) Text(com.velocitrack.app.cartella.ORTIX_NON_APERTO, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+                Button(onClick = { activity?.let(cartella::chiediAOrtix) }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text("Usa la cartella di Ortix") }
+                androidx.compose.material3.TextButton(onClick = { scelte.edit().putBoolean("rifiutata", true).apply(); rifiutata = true }) { Text("Non ora") }
+            } else {
+                Text("I dati sono in Ortix/Moto", style = MaterialTheme.typography.titleMedium)
+                Text("Per vederli su un altro dispositivo condividi la cartella da Ortix. $CARTELLA_POSIZIONI", style = MaterialTheme.typography.bodyMedium)
+                Button(onClick = { activity?.let(cartella::condividi) }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text("Condividi") }
+                androidx.compose.material3.TextButton(onClick = { scelte.edit().putBoolean("condivisione_vista", true).apply(); condivisioneVista = true }) { Text("Non ora") }
+            }
         }
     }
 }

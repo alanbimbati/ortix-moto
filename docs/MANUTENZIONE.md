@@ -65,3 +65,21 @@ Ortix Mappe (`basemap/*.pmtiles`), non le aree salvate né i civici.
 (`titoloCodice`, `statoDispositivo`, `ORTIX_…`) e hanno i loro test. Una build di debug è rifiutata da Ortix per la
 firma: lo stato si prova solo con la build firmata. La mappa dal vivo cerca la mappa una volta, alla prima posizione:
 se durante il giro si esce dalla regione scaricata, la mappa resta vuota fino al rientro nella schermata.
+
+## Parcheggio, autovelox, segnalazioni (dalla 0.3.0)
+
+- **Dove stanno i dati**: `condivisi/DatiCondivisi` tiene una copia sul telefono (`files/condivisi/`) e la unisce con
+  la cartella a ogni unione dei giri (`CartellaDati.unisci`). Formati in `docs/formato-dati.md`. Il parcheggio è uno
+  solo: vince `modificato_ms` più alto. Le segnalazioni sono un file ciascuna, così due telefoni non si pestano.
+- **Autovelox**: Moto non ha dati suoi. Li chiede al ponte di Ortix Mappe (`/strada`, vedi `docs/ponte-mappe.md`).
+  Finché Mappe non lo espone, la schermata «Autovelox e segnalazioni» lo dice con una frase e il resto funziona.
+  Si prova con `prove/ponte-finto` (due autovelox inventati) e `prove/guida-finta.py`.
+- **Quando avvisa**: tutte le regole sono in `avvisi/Avvisatore` e in `AvvisatoreTest`. Se il GPS non dà la rotta la
+  si ricava dagli ultimi dieci metri (`Avvisi.suPosizione`). Il suono esce sul canale della musica.
+- **Lettere sulla mappa** (V, C, P): usano la prima pila di caratteri che trovano nello stile di Ortix Mappe. Se lo
+  stile non ne ha restano i cerchi (giallo autovelox, azzurro controllo, bianco moto).
+- **Foto del parcheggio**: rimpicciolita e riscritta senza i dati EXIF (niente posizione dentro l'immagine).
+- **Cartella predefinita**: la proposta di `Ortix/Moto` sta nella schermata principale (`PropostaCartella` in
+  `MainActivity`). «Non ora» si ricorda in `proposta_cartella`. I giri restano anche nel database del telefono.
+- **Da sapere**: giri, parcheggio e segnalazioni stanno nella stessa cartella. Condividerla con un amico per le
+  segnalazioni gli mostra anche percorsi e parcheggio: l'app lo scrive accanto a «Condividi».

@@ -134,6 +134,7 @@ fun SettingsScreen(
                     if (stato.richiestaFallita) Text(ORTIX_NON_APERTO, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
                     when {
                         stato.origine == Origine.ORTIX -> {
+                            Text(com.velocitrack.app.CARTELLA_POSIZIONI, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             OutlinedButton(onClick = { activity?.let(viewModel::condividi) }, modifier = Modifier.fillMaxWidth()) { Text("Condividi") }
                             OutlinedButton(onClick = { activity?.let(viewModel::smettiDiCondividere) }, modifier = Modifier.fillMaxWidth()) { Text("Smetti di condividere") }
                         }

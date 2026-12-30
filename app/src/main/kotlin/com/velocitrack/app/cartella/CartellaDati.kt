@@ -85,6 +85,7 @@ class CartellaDati(
     private val context: Context,
     private val dao: SessionDao,
     private val scope: CoroutineScope,
+    private val condivisi: com.velocitrack.app.condivisi.DatiCondivisi? = null,
     private val dopoUnione: () -> Unit = {},
 ) {
     private val centro = CentroOrtix(context)
@@ -115,8 +116,10 @@ class CartellaDati(
     suspend fun unisci() = uno.withLock {
         _stato.value = _stato.value.copy(inCorso = true)
         val nuovo = withContext(Dispatchers.IO) {
-            val (cartella, base) = apri()
-            if (cartella == null) return@withContext base
+            val (apri, base) = apri()
+            // Parcheggio e segnalazioni: con la cartella si uniscono, senza si tolgono solo le scadute.
+            runCatching { condivisi?.unisci(apri, "Ortix Moto ${BuildConfig.VERSION_NAME}", System.currentTimeMillis()) }
+            val cartella = apri?.invoke(FormatoSessione.SOTTOCARTELLA) ?: return@withContext base
             val esito = try {
                 Unione.unisci(archivio, cartella, "Ortix Moto ${BuildConfig.VERSION_NAME}", System.currentTimeMillis())
             } catch (e: Exception) {
@@ -136,12 +139,14 @@ class CartellaDati(
         if (nuovo.ultima?.cambiato == true) dopoUnione()
     }
 
-    private suspend fun apri(): Pair<Cartella?, StatoCartella> {
+    /** Il modo di aprire una sottocartella della cartella dei dati, o null se una cartella non c'è. */
+    private suspend fun apri(): Pair<((String) -> Cartella)?, StatoCartella> {
         val installato = CentroOrtix.impronta(context, CentroOrtix.PACCHETTO) != null
         val stato = centro.stato()
         if (stato.disponibile && stato.assegnata) {
             val accesso = centro.accesso(stato)
-            val cartella = accesso?.cartella?.let { CartellaFile(it) } ?: accesso?.uri?.let { CartellaDocumenti(context, it) }
+            val cartella: ((String) -> Cartella)? = accesso?.cartella?.let { radice -> { sotto: String -> CartellaFile(radice, sotto) } }
+                ?: accesso?.uri?.let { uri -> { sotto: String -> CartellaDocumenti(context, uri, sotto) } }
             val base = StatoCartella(
                 Origine.ORTIX, ortix = true, sincronizzata = stato.aggiornata, frase = stato.spiegazione, conflitti = stato.conflitti,
                 codice = stato.codice, installato = true,
@@ -150,7 +155,7 @@ class CartellaDati(
             if (cartella != null) return cartella to base
         }
         val scelta = context.cartellaDataStore.data.first()[SCELTA]
-        if (scelta != null) return CartellaDocumenti(context, Uri.parse(scelta)) to StatoCartella(Origine.SCELTA, ortix = stato.disponibile, installato = installato)
+        if (scelta != null) return { sotto: String -> CartellaDocumenti(context, Uri.parse(scelta), sotto) } to StatoCartella(Origine.SCELTA, ortix = stato.disponibile, installato = installato)
         return null to StatoCartella(
             Origine.NESSUNA, ortix = stato.disponibile, installato = installato,
             // Se Ortix è installato ma non risponde, la sua spiegazione («versione vecchia…») non va mostrata.

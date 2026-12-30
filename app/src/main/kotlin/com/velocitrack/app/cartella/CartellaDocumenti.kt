@@ -9,7 +9,7 @@ import android.provider.DocumentsContract.Document
  * Cartella raggiunta come documento: quella data da Ortix, o quella scelta a mano con la finestra
  * di Android. Da Android 11 conoscere il percorso non basta per leggere i file scritti da altri.
  */
-class CartellaDocumenti(context: Context, private val albero: Uri) : Cartella {
+class CartellaDocumenti(context: Context, private val albero: Uri, private val sottocartella: String = FormatoSessione.SOTTOCARTELLA) : Cartella {
     private val risolutore = context.applicationContext.contentResolver
     private val radice: String = DocumentsContract.getTreeDocumentId(albero)
 
@@ -36,10 +36,10 @@ class CartellaDocumenti(context: Context, private val albero: Uri) : Cartella {
 
     private fun sessioni(crea: Boolean): String? {
         val presenti = figli(radice) ?: return null
-        presenti.firstOrNull { it.cartella && it.nome == FormatoSessione.SOTTOCARTELLA }?.let { return it.id }
+        presenti.firstOrNull { it.cartella && it.nome == sottocartella }?.let { return it.id }
         if (!crea) return null
         return try {
-            DocumentsContract.createDocument(risolutore, documento(radice), Document.MIME_TYPE_DIR, FormatoSessione.SOTTOCARTELLA)
+            DocumentsContract.createDocument(risolutore, documento(radice), Document.MIME_TYPE_DIR, sottocartella)
                 ?.let { DocumentsContract.getDocumentId(it) }
         } catch (e: Exception) {
             null
@@ -50,7 +50,7 @@ class CartellaDocumenti(context: Context, private val albero: Uri) : Cartella {
 
     override fun voci(): List<Voce>? {
         val presenti = figli(radice) ?: return null
-        val id = presenti.firstOrNull { it.cartella && it.nome == FormatoSessione.SOTTOCARTELLA }?.id ?: return emptyList()
+        val id = presenti.firstOrNull { it.cartella && it.nome == sottocartella }?.id ?: return emptyList()
         return figli(id)?.filter { !it.cartella }?.map { Voce(it.nome, it.dimensione) }
     }
 

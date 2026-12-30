@@ -113,3 +113,49 @@ Non provato: un giro vero in movimento (percorso che cresce sulla mappa, uscita 
 orizzontale, i casi senza mappa nella schermata di registrazione (stesso codice del dettaglio, provato nella 0.2.1),
 gli altri stati di sincronizzazione (cartella assegnata, dispositivi, «Ortix non risponde»), il sensore, Android 7.1
 con questa versione.
+
+## Tornata della 0.3.0 (30 dicembre 2026): parcheggio, autovelox, segnalazioni
+
+### Emulatore Android 15 senza Google, compilazione di prova con il ponte finto, posizioni inventate
+
+| Prova | Esito |
+|---|---|
+| Prove automatiche | 94 prove, 0 fallite (32 nuove: regole dell'avviso, formati, unione fra due telefoni finti) |
+| «Salva parcheggio» dalla schermata principale | attende il GPS, poi salva; file `parcheggio.json` con posizione, ora, precisione |
+| «Dov'è la moto» dopo essersi spostati di 370 m | «370 m verso sud-ovest», freccia girata, mappa che inquadra moto e posizione |
+| Nota | salvata nel file; il tasto della schermata principale diventa «Dov'è la moto · parcheggiata oggi alle …» |
+| «Apri in Ortix Mappe» | il ponte finto riceve l'indirizzo `geo:` |
+| Autovelox dal ponte | «2 autovelox fissi, dai dati OpenStreetMap di Ortix Mappe.»; cerchio giallo sulla mappa del giro |
+| Guida finta a 60 km/h verso l'autovelox (`prove/guida-finta.py`) | fascia «⚠ Autovelox fra 480 m», poi 230, 200 |
+| Ponte senza `/strada` (modo `senzastrada`) | «Questa Ortix Mappe non passa ancora gli autovelox a Ortix Moto: serve una versione più nuova.» |
+| «Segnala controllo» in registrazione | «Posto di controllo segnalato qui. Vale 2 ore.» con «Annulla»; file nella cartella `segnalazioni`; cerchio azzurro |
+| Schermata «Autovelox e segnalazioni» | testo onesto, segnalazione «vale fino alle …», «Togli» la toglie |
+| Fine del giro | finestra «Giro salvato» con «Salva parcheggio qui» e «Non ora»; il parcheggio si salva |
+
+Trovato e corretto durante la prova: la mappa del parcheggio non tornava a inquadrare dopo essersi spostati; l'emulatore
+non dà la rotta, quindi ora la si ricava dal movimento; la propria segnalazione appena fatta faceva comparire la fascia.
+
+Non visto: le lettere V, C, P sui cerchi (lo stile del ponte finto non ha caratteri), il suono e la vibrazione
+(emulatore senza audio), la foto, il widget.
+
+### Telefono di prova con Android 7.1.2, utente di prova, APK firmato
+
+| Prova | Esito |
+|---|---|
+| Giro finto registrato con la 0.2.2, poi aggiornamento alla 0.3.0 (stessa firma, codice 5) | riuscito; il giro c'è ancora nell'elenco, permessi tenuti |
+| Schermata principale | «Salva parcheggio», «Autovelox e segnalazioni» presenti |
+| «Salva parcheggio» al chiuso | «In attesa del GPS…», il tasto non salva senza posizione |
+| «Autovelox e segnalazioni» senza Ortix Mappe | «Ortix Mappe non è installata.», testo onesto sulle segnalazioni, scelte e distanze |
+| «Prova l'avviso» | la vibrazione parte (vista nel registro del vibratore); suono non ascoltato |
+| Proposta della cartella, con Ortix 0.9.0 aperto una volta | scheda «Tieni i dati in Ortix/Moto» nella schermata principale; «Usa la cartella di Ortix» apre Ortix |
+| «Non ora» | la scheda sparisce e non torna |
+| Arresti nel registro | nessuno dell'app |
+
+Non fatto: in Ortix la cartella di Moto risulta «Da preparare» e l'unico tasto è «Prepara tutte (10)», che avrebbe
+preparato le cartelle di tutte le altre app dell'utente di prova: non l'ho premuto. Quindi su un telefono vero non
+si è visto l'arrivo di giri, parcheggio e segnalazioni nella cartella di Ortix né la scheda «Condividi»; l'unione è
+coperta dalle prove automatiche con due telefoni finti. Finché Ortix non è mai stato aperto («Ortix non risponde»)
+la scheda non compare: lo dice solo Impostazioni.
+
+Il giro finto è stato eliminato dall'app. La 0.2.2 pubblicata non si è potuta rimettere (Android rifiuta il ritorno
+a una versione più vecchia senza disinstallare): sul telefono di prova resta la 0.3.0.
