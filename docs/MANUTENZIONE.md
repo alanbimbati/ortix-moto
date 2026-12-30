@@ -49,6 +49,19 @@ giri dentro, lancia `strumenti/controlla-pubblico.sh <apk>`. Prove e schermate s
 
 ## Quando «la mappa non si vede»
 
+Prima domanda: **dove** la si cerca. Dalla 0.2.2 la mappa c'è in due punti: nella schermata di registrazione
+(`mappe/MappaDalVivo.kt`, appena il GPS dà la posizione, anche prima di «Avvia») e nella scheda «Percorso» di un
+giro salvato (`mappe/MappaGiro.kt`). Nella 0.2.1 c'era solo la seconda, e chi non aveva giri salvati non vedeva
+mai una mappa: è la storia di `docs/0.2.2-intento.md`.
+
 Chiedere la riga «Diagnosi» sotto il riquadro del giro (si seleziona e si copia). I casi e le frasi sono in
 `docs/ponte-mappe.md`; la storia della 0.2.1 in `docs/0.2.1-intento.md`. Il ponte vede solo le regioni intere di
 Ortix Mappe (`basemap/*.pmtiles`), non le aree salvate né i civici.
+
+## Stato di sincronizzazione (contratto 2 di Ortix)
+
+`it/ortix/centro/CentroOrtix.kt` è una copia da non modificare: somma e regole in
+`stile-ortix/CONTRATTO-ORTIX-2.md`. Titoli e frasi comuni stanno in `cartella/CartellaDati.kt`
+(`titoloCodice`, `statoDispositivo`, `ORTIX_…`) e hanno i loro test. Una build di debug è rifiutata da Ortix per la
+firma: lo stato si prova solo con la build firmata. La mappa dal vivo cerca la mappa una volta, alla prima posizione:
+se durante il giro si esce dalla regione scaricata, la mappa resta vuota fino al rientro nella schermata.

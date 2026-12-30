@@ -42,7 +42,40 @@ data class StatoCartella(
     val ultima: Esito? = null,
     val leggibile: Boolean = true,
     val inCorso: Boolean = false,
+    /** Codice di stato di Ortix (contratto 2), solo con la cartella di Ortix. */
+    val codice: String? = null,
+    /** Ortix è installato, anche se non risponde. */
+    val installato: Boolean = false,
+    /** Altri dispositivi della cartella di Ortix: nome e stato a parole. */
+    val dispositivi: List<Pair<String, String>> = emptyList(),
+    /** L'ultima richiesta a Ortix non è riuscita ad aprirlo. */
+    val richiestaFallita: Boolean = false,
 )
+
+/** Titoli brevi comuni a tutte le app Ortix (contratto 2). «Sincronizzata» solo con il codice `aggiornata`. */
+fun titoloCodice(codice: String?): String = when (codice) {
+    CentroOrtix.Codici.NON_ASSEGNATA -> "Nessuna cartella"
+    CentroOrtix.Codici.NON_COLLEGATA -> "Non collegata"
+    CentroOrtix.Codici.COLLEGATA -> "Condivisa · in attesa"
+    CentroOrtix.Codici.IN_CORSO -> "Sincronizzazione in corso"
+    CentroOrtix.Codici.AGGIORNATA -> "✓ Sincronizzata"
+    CentroOrtix.Codici.SPENTO -> "Sincronizzazione spenta"
+    CentroOrtix.Codici.ATTESA -> "Sincronizzazione in attesa"
+    CentroOrtix.Codici.ERRORE -> "Problema con la sincronizzazione"
+    CentroOrtix.Codici.IGNORATA -> "Esclusa dalla sincronizzazione"
+    else -> "Stato non disponibile"
+}
+
+/** Lo stato di un dispositivo a parole, uguale in tutte le app Ortix. */
+fun statoDispositivo(collegato: Boolean, aggiornato: Boolean): String = when {
+    aggiornato -> "allineato adesso"
+    collegato -> "collegato, non ancora allineato"
+    else -> "non collegato"
+}
+
+const val ORTIX_MANCA = "Per tenere questi dati uguali sui tuoi dispositivi serve l'app Ortix."
+const val ORTIX_NON_RISPONDE = "Ortix non risponde. Aprilo una volta e torna qui; se non basta, aggiornalo."
+const val ORTIX_NON_APERTO = "Non sono riuscito ad aprire Ortix. Aprilo e riprova."
 
 /**
  * La cartella dei dati: quella che assegna Ortix, altrimenti una scelta a mano. Dopo ogni
@@ -104,24 +137,40 @@ class CartellaDati(
     }
 
     private suspend fun apri(): Pair<Cartella?, StatoCartella> {
+        val installato = CentroOrtix.impronta(context, CentroOrtix.PACCHETTO) != null
         val stato = centro.stato()
         if (stato.disponibile && stato.assegnata) {
             val accesso = centro.accesso(stato)
             val cartella = accesso?.cartella?.let { CartellaFile(it) } ?: accesso?.uri?.let { CartellaDocumenti(context, it) }
-            val base = StatoCartella(Origine.ORTIX, ortix = true, sincronizzata = stato.aggiornata, frase = stato.spiegazione, conflitti = stato.conflitti)
+            val base = StatoCartella(
+                Origine.ORTIX, ortix = true, sincronizzata = stato.aggiornata, frase = stato.spiegazione, conflitti = stato.conflitti,
+                codice = stato.codice, installato = true,
+                dispositivi = centro.dispositivi().map { it.nome to statoDispositivo(it.collegato, it.aggiornato) },
+            )
             if (cartella != null) return cartella to base
         }
         val scelta = context.cartellaDataStore.data.first()[SCELTA]
-        if (scelta != null) return CartellaDocumenti(context, Uri.parse(scelta)) to StatoCartella(Origine.SCELTA, ortix = stato.disponibile)
+        if (scelta != null) return CartellaDocumenti(context, Uri.parse(scelta)) to StatoCartella(Origine.SCELTA, ortix = stato.disponibile, installato = installato)
         return null to StatoCartella(
-            Origine.NESSUNA, ortix = stato.disponibile,
-            frase = if (stato.disponibile) "Ortix non ha ancora assegnato una cartella a Ortix Moto. Le sessioni stanno solo su questo telefono."
-            else "Le sessioni stanno solo su questo telefono. Con Ortix, o scegliendo una cartella di Syncthing, si copiano sugli altri dispositivi.",
+            Origine.NESSUNA, ortix = stato.disponibile, installato = installato,
+            // Se Ortix è installato ma non risponde, la sua spiegazione («versione vecchia…») non va mostrata.
+            frase = when {
+                stato.disponibile -> "Ortix non ha ancora assegnato una cartella a Ortix Moto. Le sessioni stanno solo su questo telefono."
+                installato -> "$ORTIX_NON_RISPONDE Le sessioni stanno solo su questo telefono."
+                else -> "$ORTIX_MANCA Le sessioni stanno solo su questo telefono; in alternativa puoi scegliere a mano una cartella di Syncthing."
+            },
         )
     }
 
-    fun chiediAOrtix(activity: Activity): Boolean = centro.richiediCartella(activity)
-    fun condividi(activity: Activity): Boolean = centro.richiediCondivisione(activity)
+    fun chiediAOrtix(activity: Activity) = esito(centro.richiediCartella(activity))
+    fun condividi(activity: Activity) = esito(centro.richiediCondivisione(activity))
+    fun smettiDiCondividere(activity: Activity) = esito(centro.richiediRevoca(activity))
+
+    /** Se Ortix non si apre lo si dice: l'esito vero si rilegge al ritorno in primo piano. */
+    private fun esito(aperto: Boolean): Boolean {
+        _stato.value = _stato.value.copy(richiestaFallita = !aperto)
+        return aperto
+    }
 
     /** Cartella scelta con la finestra di Android: l'accesso resta anche dopo un riavvio. */
     suspend fun scegli(albero: Uri) {

@@ -40,7 +40,7 @@ import androidx.compose.ui.res.painterResource
 import com.velocitrack.app.R
 import com.velocitrack.app.mappe.OrtixMappe
 import com.velocitrack.app.mappe.PuntoGiro
-import com.velocitrack.app.mappe.TracciaGiro
+import com.velocitrack.app.mappe.MappaDalVivo
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -251,16 +251,16 @@ internal fun formatDuration(ms: Long): String {
 }
 
 /**
- * Il giro in corso disegnato dall'app, senza mappa sotto. La mappa vera è in Ortix Mappe: il tasto
- * le passa la posizione di adesso.
+ * Il giro in corso sulla mappa di Ortix Mappe, che c'è già prima di «Avvia». Senza mappa resta il tracciato
+ * disegnato dall'app. Il tasto apre Ortix Mappe sulla posizione di adesso.
  */
 @Composable
 private fun PannelloPercorso(state: RideState, modifier: Modifier) {
     val context = LocalContext.current
     val punti = remember(state.percorso) { state.percorso.map { PuntoGiro(it.first, it.second) } }
     Box(modifier) {
-        TracciaGiro(
-            punti, Modifier.fillMaxSize(),
+        MappaDalVivo(
+            state.location?.let { PuntoGiro(it.longitude, it.latitude) }, punti, Modifier.fillMaxSize(),
             vuota = when {
                 state.location == null -> "In attesa del GPS…"
                 state.phase == RecorderPhase.IDLE -> "GPS pronto. Qui compare il percorso del giro."

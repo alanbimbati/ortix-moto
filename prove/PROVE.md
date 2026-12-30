@@ -80,3 +80,36 @@ APK firmato 0.2.1 con minSdk 25. Solo dati finti; alla fine app e file tolti.
 
 Non provato su quel telefono: la mappa (Ortix Mappe chiede Android 8), un giro vero con il GPS, il sensore, il widget.
 La ROM ha mostrato una sua richiesta di permesso «SafeMessage», lasciata scadere senza accettare.
+
+## Tornata della 0.2.2 (30 dicembre 2026): la mappa dove la si cerca
+
+Fatta sul telefono principale (Android 16, arm64), con Ortix Mappe 0.1.3 e la sua regione italiana vera già
+scaricata, Ortix 0.9.0. Nessuna schermata conservata: mostrerebbero posti veri. I riquadri sono stati controllati
+leggendo i testi a schermo e contando le forme e i colori in memoria. I giri di prova sono stati eliminati dall'app.
+
+### Che cosa si è visto con la 0.2.1 (la causa)
+
+| Controllo | Esito |
+|---|---|
+| Elenco delle sessioni | «Nessuna sessione salvata ancora»: nessun punto dell'app in cui vedere una mappa |
+| Schermata di registrazione | riquadro del percorso senza mappa («GPS pronto. Qui compare il percorso del giro.») |
+| Giro di prova di un minuto e mezzo, scheda «Percorso» | «Mappa di Ortix Mappe, letta dal telefono senza rete.», diagnosi «versione 0.1.3, ponte 1, mappe disponibili: 2 (…, Mondo), per questo giro: 1, motivo: mappa letta»; nel riquadro le forme della mappa; nessun errore del motore della mappa |
+
+È la prima prova con una regione vera scaricata da Ortix Mappe, con le scritte: il ponte funziona.
+
+### 0.2.2
+
+| Prova | Esito |
+|---|---|
+| Aggiornamento sopra la 0.2.1 (stessa firma, codice 4) | riuscito, permessi tenuti |
+| Schermata di registrazione al chiuso, prima della posizione | «In attesa del GPS…» |
+| Arrivata la posizione, prima di «Avvia» | mappa nel riquadro: strade, scritte, segno della posizione al centro, attribuzione in alto |
+| 40 secondi di registrazione | la mappa resta, nessun errore né arresto nel registro; «Salva» torna a «Pronta» con la mappa |
+| Prove automatiche | 62 prove, 0 fallite (aggiunti i titoli comuni di Ortix) |
+| Elenco vuoto delle sessioni | la frase dice che la mappa si vede mentre si registra e poi nella scheda «Percorso» |
+| Impostazioni, «Sincronizzazione» con Ortix 0.9.0 senza cartella assegnata | «Nessuna cartella», la frase, tasto «Usa la cartella di Ortix» (non toccato: cambierebbe la cartella su un telefono con dati veri) |
+
+Non provato: un giro vero in movimento (percorso che cresce sulla mappa, uscita dalla regione), l'orientamento
+orizzontale, i casi senza mappa nella schermata di registrazione (stesso codice del dettaglio, provato nella 0.2.1),
+gli altri stati di sincronizzazione (cartella assegnata, dispositivi, «Ortix non risponde»), il sensore, Android 7.1
+con questa versione.

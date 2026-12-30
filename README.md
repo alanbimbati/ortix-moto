@@ -8,7 +8,8 @@ registra il giro e lo salva come file leggibile in una cartella tua.
 - Nessun Google Play Services. L'app non ha il permesso di rete.
 - I giri stanno in `Ortix/Moto/sessioni/`, un file JSON per giro: li sincronizza l'app
   **Ortix** (che ha Syncthing dentro). Formato in [docs/formato-dati.md](docs/formato-dati.md).
-- Il giro si vede sulla mappa di **Ortix Mappe** dentro l'app, anche senza rete: le mappe già scaricate lì non si
+- La mappa di **Ortix Mappe** si vede dentro l'app mentre si registra (attorno alla posizione, anche prima di
+  partire) e poi in ogni giro salvato, anche senza rete: le mappe già scaricate lì non si
   scaricano una seconda volta ([docs/ponte-mappe.md](docs/ponte-mappe.md), serve Ortix Mappe 0.1.3). Vale per le **regioni intere**
   scaricate in Ortix Mappe; senza, il tracciato si vede lo stesso su sfondo neutro con la scala. Esportazione GPX e CSV.
 - Widget «Ultimo giro».

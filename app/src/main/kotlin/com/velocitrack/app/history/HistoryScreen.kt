@@ -81,7 +81,13 @@ fun HistoryScreen(viewModel: HistoryViewModel, onBack: () -> Unit, onOpenSession
                 }
             }
             if (sessions.isEmpty()) {
-                item { Text("Nessuna sessione salvata ancora.", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(4.dp)) }
+                item {
+                    Text(
+                        "Nessuna sessione salvata ancora. La mappa si vede già mentre registri, nella schermata del giro; " +
+                            "dopo aver salvato, ogni giro ha la sua nella scheda «Percorso».",
+                        style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(4.dp),
+                    )
+                }
             }
             items(sessions, key = { it.id }) { session ->
                 SessionRow(dateFormat.format(java.util.Date(session.startedAtMs)), session, onClick = { onOpenSession(session.id) }, onDelete = { daEliminare = session })
@@ -107,10 +113,9 @@ fun HistoryScreen(viewModel: HistoryViewModel, onBack: () -> Unit, onOpenSession
 
 /** Sempre a parole: lo stato non si capisce dal solo colore. */
 internal fun titoloCartella(stato: StatoCartella): String = when {
-    stato.origine == com.velocitrack.app.cartella.Origine.NESSUNA -> "Solo su questo telefono"
+    stato.origine == com.velocitrack.app.cartella.Origine.NESSUNA -> if (stato.ortix) "Nessuna cartella" else "Solo su questo telefono"
     !stato.leggibile -> "Cartella dei dati: non si legge"
-    stato.sincronizzata -> "Cartella dei dati: sincronizzata ✓"
-    stato.origine == com.velocitrack.app.cartella.Origine.ORTIX -> "Cartella dei dati di Ortix"
+    stato.origine == com.velocitrack.app.cartella.Origine.ORTIX -> com.velocitrack.app.cartella.titoloCodice(stato.codice)
     else -> "Cartella dei dati scelta a mano"
 }
 

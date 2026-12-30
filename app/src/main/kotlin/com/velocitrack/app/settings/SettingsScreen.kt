@@ -46,7 +46,9 @@ import com.velocitrack.app.BuildConfig
 import com.velocitrack.app.R
 import com.velocitrack.app.cartella.CartellaDati
 import com.velocitrack.app.cartella.Origine
+import com.velocitrack.app.cartella.ORTIX_NON_APERTO
 import com.velocitrack.app.cartella.StatoCartella
+import it.ortix.centro.CentroOrtix
 import com.velocitrack.app.history.titoloCartella
 import com.velocitrack.app.sensor.SensorSettings
 import com.velocitrack.app.ui.findActivity
@@ -73,6 +75,7 @@ class SettingsViewModel(
     fun dimenticaScelta() { viewModelScope.launch { cartella.dimenticaScelta() } }
     fun chiediAOrtix(activity: Activity) = cartella.chiediAOrtix(activity)
     fun condividi(activity: Activity) = cartella.condividi(activity)
+    fun smettiDiCondividere(activity: Activity) = cartella.smettiDiCondividere(activity)
 }
 
 /**
@@ -108,7 +111,7 @@ fun SettingsScreen(
             Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Titolo("Cartella dei dati")
+            Titolo("Sincronizzazione")
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(titoloCartella(stato), style = MaterialTheme.typography.titleSmall)
@@ -121,13 +124,31 @@ fun SettingsScreen(
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                    if (stato.origine == Origine.ORTIX) {
+                        stato.dispositivi.forEach { (nome, come) -> Text("$nome: $come", style = MaterialTheme.typography.bodySmall) }
+                        Text(
+                            "Non è una copia di sicurezza: quello che elimini qui sparisce anche di là.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (stato.richiestaFallita) Text(ORTIX_NON_APERTO, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
                     when {
-                        stato.origine == Origine.ORTIX ->
-                            OutlinedButton(onClick = { activity?.let(viewModel::condividi) }, modifier = Modifier.fillMaxWidth()) { Text("Condividi con altri dispositivi (in Ortix)") }
+                        stato.origine == Origine.ORTIX -> {
+                            OutlinedButton(onClick = { activity?.let(viewModel::condividi) }, modifier = Modifier.fillMaxWidth()) { Text("Condividi") }
+                            OutlinedButton(onClick = { activity?.let(viewModel::smettiDiCondividere) }, modifier = Modifier.fillMaxWidth()) { Text("Smetti di condividere") }
+                        }
                         stato.ortix ->
-                            Button(onClick = { activity?.let(viewModel::chiediAOrtix) }, modifier = Modifier.fillMaxWidth()) { Text("Chiedi la cartella a Ortix") }
+                            Button(onClick = { activity?.let(viewModel::chiediAOrtix) }, modifier = Modifier.fillMaxWidth()) { Text("Usa la cartella di Ortix") }
                         stato.origine == Origine.NESSUNA ->
-                            Button(onClick = { sceltaCartella.launch(null) }, modifier = Modifier.fillMaxWidth()) { Text("Scegli una cartella") }
+                            OutlinedButton(onClick = { sceltaCartella.launch(null) }, modifier = Modifier.fillMaxWidth()) { Text("Scegli una cartella a mano") }
+                    }
+                    // Ortix c'è ma non risponde, oppure non si è aperto: lo si apre a mano, poi si torna qui.
+                    if (stato.installato && (!stato.ortix || stato.richiestaFallita)) {
+                        val contesto = LocalContext.current
+                        OutlinedButton(
+                            onClick = { contesto.packageManager.getLaunchIntentForPackage(CentroOrtix.PACCHETTO)?.let { runCatching { contesto.startActivity(it) } } },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text("Apri Ortix") }
                     }
                     if (stato.origine != Origine.NESSUNA) {
                         OutlinedButton(onClick = viewModel::sincronizza, enabled = !stato.inCorso, modifier = Modifier.fillMaxWidth()) { Text("Controlla adesso") }

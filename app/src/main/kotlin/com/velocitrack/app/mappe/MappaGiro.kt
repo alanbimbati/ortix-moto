@@ -58,16 +58,7 @@ fun MappaGiro(
     val context = LocalContext.current
     val scuro = MaterialTheme.colorScheme.background.luminance() < 0.5f
     // Tornando qui da Ortix Mappe (dopo aver scaricato la regione) la mappa viene cercata di nuovo.
-    val ciclo = LocalLifecycleOwner.current.lifecycle
-    var ritorni by remember { mutableIntStateOf(0) }
-    DisposableEffect(ciclo) {
-        var prima = true
-        val osservatore = LifecycleEventObserver { _, evento ->
-            if (evento == Lifecycle.Event.ON_START) { if (prima) prima = false else ritorni++ }
-        }
-        ciclo.addObserver(osservatore)
-        onDispose { ciclo.removeObserver(osservatore) }
-    }
+    val ritorni = ritorniInPrimoPiano()
     val stato by produceState<StatoMappa?>(null, punti, scuro, ritorni) {
         if (punti.size < 2) { value = null; return@produceState }
         // Se la mappa è già a schermo e funziona, tornare qui non la ricarica.
@@ -119,7 +110,6 @@ fun MappaGiro(
 @Composable
 private fun Mappa(pronta: MappaPronta, punti: List<PuntoGiro>, perVelocita: Boolean, colore: Color, modifier: Modifier, suErrore: (String) -> Unit) {
     val context = LocalContext.current
-    val ciclo = LocalLifecycleOwner.current.lifecycle
     val vista = remember(pronta) {
         avviaMapLibre(context)
         MapView(context).apply {
@@ -142,6 +132,36 @@ private fun Mappa(pronta: MappaPronta, punti: List<PuntoGiro>, perVelocita: Bool
             }
         }
     }
+    CicloDellaMappa(vista)
+    val stile = remember(pronta, punti, perVelocita, colore) { conGiro(pronta.stile, punti, perVelocita, colore).toString() }
+    AndroidView(factory = { vista }, modifier = modifier, update = { v ->
+        if (v.tag != stile) {
+            v.tag = stile
+            v.getMapAsync { it.setStyle(Style.Builder().fromJson(stile)) }
+        }
+    })
+}
+
+/** Quante volte la schermata è tornata in primo piano: serve a cercare di nuovo la mappa dopo un giro in Ortix Mappe. */
+@Composable
+internal fun ritorniInPrimoPiano(): Int {
+    val ciclo = LocalLifecycleOwner.current.lifecycle
+    var ritorni by remember { mutableIntStateOf(0) }
+    DisposableEffect(ciclo) {
+        var prima = true
+        val osservatore = LifecycleEventObserver { _, evento ->
+            if (evento == Lifecycle.Event.ON_START) { if (prima) prima = false else ritorni++ }
+        }
+        ciclo.addObserver(osservatore)
+        onDispose { ciclo.removeObserver(osservatore) }
+    }
+    return ritorni
+}
+
+/** La vista della mappa segue la schermata: parte, si ferma e si chiude con lei. */
+@Composable
+internal fun CicloDellaMappa(vista: MapView) {
+    val ciclo = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(vista, ciclo) {
         val osservatore = LifecycleEventObserver { _, evento ->
             when (evento) {
@@ -160,19 +180,12 @@ private fun Mappa(pronta: MappaPronta, punti: List<PuntoGiro>, perVelocita: Bool
             vista.onDestroy()
         }
     }
-    val stile = remember(pronta, punti, perVelocita, colore) { conGiro(pronta.stile, punti, perVelocita, colore).toString() }
-    AndroidView(factory = { vista }, modifier = modifier, update = { v ->
-        if (v.tag != stile) {
-            v.tag = stile
-            v.getMapAsync { it.setStyle(Style.Builder().fromJson(stile)) }
-        }
-    })
 }
 
 @Volatile private var avviato = false
 
 /** MapLibre senza rete: il suo cliente HTTP risponde solo da [TessereLocali] e non tiene copie. */
-private fun avviaMapLibre(context: Context) {
+internal fun avviaMapLibre(context: Context) {
     MapLibre.getInstance(context.applicationContext)
     if (avviato) return
     avviato = true
@@ -181,7 +194,7 @@ private fun avviaMapLibre(context: Context) {
     runCatching { OfflineManager.getInstance(context.applicationContext).setMaximumAmbientCacheSize(0, null) }
 }
 
-private fun esadecimale(c: Color) = String.format("#%06X", c.toArgb() and 0xFFFFFF)
+internal fun esadecimale(c: Color) = String.format("#%06X", c.toArgb() and 0xFFFFFF)
 
 /** Lo stile della mappa con sopra il giro: bordo scuro, linea (a fasce di velocità o di un colore), partenza e arrivo. */
 internal fun conGiro(base: JSONObject, punti: List<PuntoGiro>, perVelocita: Boolean, colore: Color): JSONObject {
